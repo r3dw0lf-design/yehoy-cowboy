@@ -37,6 +37,16 @@ Try it locally first with `npx wrangler dev` (uses a local test database).
 - **Updating an existing deployment:** just redeploy. The database upgrades itself (adds `coins`, `equipped` and the gun tables)
   the first time someone opens the site. Existing accounts and scores are kept.
 
+## Extra birds and pickups
+
+- **Sheriff Dove** (level 2+): a friendly white bird with a gold badge. Shooting it costs 50 points and resets your streak.
+- **Night cycle**: from level 3 the sunset sky fades into a real night (dark gradient sky, big cratered moon, stars, blue clouds, brighter window glow). Birds get a faint moonlit rim so they stay readable.
+- **Night Owl** (level 7+): owls only appear once it's properly dark.
+- **WANTED bird**: about 1 in 11 birds carries a WANTED poster. Killing it pays x3 points (so x3 coins) and +2 ammo.
+- **Golden Egg**: some birds drop an egg that falls slowly. Shoot it for points and +2 ammo.
+- **Dead Eye** (single player): kills fill the meter. Press SPACE, Shift or right-click to slow time for 4 seconds with a bigger aim area.
+- Everything except Dead Eye is driven by the shared seed, so duels stay fair. Tune the numbers in `public/js/sprites.js` (`BIRD_TYPES`) and `public/js/game.js`.
+
 ## How it works
 
 | Piece | File |

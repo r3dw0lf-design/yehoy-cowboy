@@ -63,7 +63,30 @@ export const BIRD_TYPES = {
     cov: "#506238", flt: "#27311b", tip: "#121809", tailC: "#27311b",
     look: { bald: true, ruff: "#f5efe0", brow: true, beakT: "raptor", legs: "#b39a8a", hunch: 0.8 },
   },
+  // Sheriff's Dove: a friendly bird. Shooting it costs points and breaks your streak.
+  dove: {
+    label: "Sheriff Dove", points: -50, hp: 1, minLevel: 2, weight: 2, friendly: true,
+    speed: [46, 66], amp: [4, 10], freq: [1.2, 1.8], flap: 9,
+    body: "#e4eaf3", belly: "#fbfcff", head: "#eef2f8", beak: "#e8a05a",
+    rxR: 7.4, rxF: 6, ry: 4, hr: 3.1, neck: 1.6, tail: 8.5, tailW: 4.6,
+    arm: 7.4, hand: 7.4, chord: 6.4, fingers: false,
+    cov: "#f6f8fc", flt: "#b4bfd4", tip: "#8793b0", tailC: "#c9d2e4",
+    look: { sheen: "#b9cdf2", cheek: "#ffffff", beakT: "conical", legs: "#e07f86", wingbar: "#ffffff", olive: true, details: [["#f6f8fc", "#9aa8c6", 14]] },
+  },
+  // Night Owl: only shows up once the sky has gone dark.
+  owl: {
+    label: "Night Owl", points: 180, hp: 1, minLevel: 7, weight: 2, night: true,
+    speed: [40, 56], amp: [8, 15], freq: [1.0, 1.6], flap: 5,
+    body: "#7a5c3e", belly: "#ead9b4", head: "#8d6c48", beak: "#f0b840",
+    rxR: 7, rxF: 5.6, ry: 5.2, hr: 4.6, neck: 0.4, tail: 5, tailW: 5.4,
+    arm: 8.6, hand: 8.4, chord: 8.6, fingers: true,
+    cov: "#8d6c48", flt: "#5a4128", tip: "#2e1f10", tailC: "#5a4128",
+    look: { brow: true, cheek: "#ead9b4", streaks: "#5a3d22", beakT: "stout", legs: "#d9b55a", wingbar: "#d8c08c", owlFace: true, details: [["#ead9b4", "#6a4a2c", 55]] },
+  },
 };
+
+// hidden blink-frame twin of the owl (never spawns; the game swaps to it for a blink)
+BIRD_TYPES.owlb = { ...BIRD_TYPES.owl, hidden: true, look: { ...BIRD_TYPES.owl.look, blink: true } };
 
 const INK = "#150a05";
 
@@ -483,6 +506,27 @@ function head(p, sp) {
   return { hx, hy };
 }
 
+// Owl: flat cream facial disc, ear tufts, big amber eyes (or closed lids when blinking), small beak.
+function owlFace(p, h, blink) {
+  const hx = Math.round(h.hx), hy = Math.round(h.hy), C = "#ead9b4", R = "#a8855a", T = "#3a2512";
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -4; dx <= 3; dx++) {
+    const d = Math.hypot(dx / 4, dy / 3.2);
+    if (d < 1) p.dot(d > 0.8 ? R : dy < -1 ? mix(C, R, 0.25) : C, hx + dx, hy + dy);
+  }
+  for (const [dx, dy] of [[-3, -4], [-3, -5], [-2, -4], [1, -4], [2, -4], [2, -5]]) p.dot(T, hx + dx, hy + dy);
+  for (const ex of [-2, 1]) {
+    if (blink) { p.dot(T, hx + ex, hy); p.dot(T, hx + ex + 1, hy); continue; }
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) p.dot("#ffb81c", hx + ex + i, hy - 1 + j);
+    p.dot(INK, hx + ex + (ex < 0 ? 1 : 0), hy); p.dot(WHITE, hx + ex + (ex < 0 ? 0 : 1), hy - 1);
+  }
+  p.dot("#f0b840", hx, hy + 1); p.dot("#c98a1c", hx, hy + 2);
+}
+// Dove: a tiny olive twig in its beak
+function olive(p, h, sp) {
+  const x = Math.round(h.hx + sp.hr + 2), y = Math.round(h.hy + 1);
+  for (const [dx, dy, c] of [[0, 0, "#4f7a2c"], [1, 1, "#4f7a2c"], [2, 2, "#6aa03a"], [-1, 1, "#6aa03a"], [1, 0, "#8cc455"]]) p.dot(c, x + dx, y + dy);
+}
+
 // ---------------------------------------------------------------- one full bird frame
 function drawBird(sp, flap) {
   const p = makePainter();
@@ -493,18 +537,30 @@ function drawBird(sp, flap) {
   legs(p, sp);
   body(p, sp);
   const h = head(p, sp);
+  if (sp.look.owlFace) owlFace(p, h, sp.look.blink);
+  if (sp.look.olive) olive(p, h, sp);
   wing(p, sp, S, flap, 0);
   const out = p.finish();
   return { px: out, hx: h.hx, hy: h.hy };
 }
 
-const FLAPS = [1, 0.3, -1, 0.3]; // wing cycle: up, mid, down, mid
+// 6-frame wing cycle: top of the upstroke, falling, down-stroke low, bottom, recovery, rising (down-stroke is faster than the recovery, like a real wingbeat)
+const FLAPS = [1, 0.45, -0.35, -1, -0.5, 0.3];
+export const FRAMES = FLAPS.length;
 const store = {};
+function detail(px, w, target, dark, th) {
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), T = rgb(target);
+  for (let i = 0; i < px.length; i++) {
+    const c = px[i]; if (!c || c[0] !== "#" || c.length !== 7) continue;
+    const v = rgb(c); if (Math.hypot(v[0] - T[0], v[1] - T[1], v[2] - T[2]) > th) continue;
+    const x = i % w, y = (i / w) | 0, m = (x + y * 2) % 5;
+    if (m === 0 && y % 2 === 0) px[i] = mix(c, dark, 0.65); else if (m === 1 && y % 2 === 1) px[i] = mix(c, dark, 0.3);
+  }
+}
 function built(typeName) {
   if (store[typeName]) return store[typeName];
   const sp = BIRD_TYPES[typeName];
-  const raw = FLAPS.slice(0, 3).map((f) => drawBird(sp, f));
-  raw.push(raw[1]);
+  const raw = FLAPS.map((f) => drawBird(sp, f));
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const r of raw) for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (r.px[y * GW + x]) {
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
@@ -515,6 +571,8 @@ function built(typeName) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px[y * w + x] = r.px[(y + y0) * GW + (x + x0)];
     return px;
   });
+  // fine detail pass: chest barring on owls, scalloped wing coverts on doves
+  for (const [tc, dc, th] of sp.look.details || []) for (const px of frames) detail(px, w, tc, dc, th);
   // forgiving hitbox: body + head + tail (wings flap too much to be part of it)
   const hxr = raw[0].hx;
   const bx0 = -(sp.rxR + sp.tail * 0.5) - 1.5, bx1 = hxr + sp.hr + 2.5;
@@ -527,7 +585,7 @@ function built(typeName) {
 
 export function buildGrid(typeName, frame) {
   const b = built(typeName);
-  return { w: b.w, h: b.h, px: b.frames[frame % 4] };
+  return { w: b.w, h: b.h, px: b.frames[frame % FRAMES] };
 }
 
 function gridToCanvas(g, tint, shine) {
@@ -554,7 +612,7 @@ const cache = {};
 // shine: -1 = none, otherwise the position of a diagonal glint sweeping across the sprite
 export function getSprite(typeName, frame, white = false, shine = -1) {
   const key = `${typeName}:${frame}:${white ? 1 : 0}:${white ? -1 : shine}`;
-  if (!cache[key]) cache[key] = gridToCanvas(buildGrid(typeName, frame % 4), white ? "#ffffff" : null, shine);
+  if (!cache[key]) cache[key] = gridToCanvas(buildGrid(typeName, frame % FRAMES), white ? "#ffffff" : null, shine);
   return cache[key];
 }
 
@@ -570,7 +628,8 @@ const FONT = {
   "4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001001001001",
   "8": "111101111101111", "9": "111101111001111", "+": "000010111010000", "x": "000101010101000",
   A: "010101111101101", L: "100100100100111", O: "111101101101111", N: "111101101101101", S: "111100111001111",
-  E: "111100111100111", D: "110101101101110", "!": "010010010000010",
+  E: "111100111100111", D: "110101101101110", "!": "010010010000010", "-": "000000111000000",
+  P: "111101111100100", C: "111100100100111",
 };
 export function drawText(ctx, text, x, y, color, shadow = "#150a05") {
   const w = 4;
@@ -590,4 +649,27 @@ export function drawText(ctx, text, x, y, color, shadow = "#150a05") {
 }
 export function textWidth(text) {
   return String(text).length * 4 - 1;
+}
+
+// ---- small pixel props (golden egg, WANTED poster, sheriff star), same ink-outlined shaded style ----
+const PROPS = {
+  egg: { pal: { o: INK, h: "#fff2c8", s: "#ffffff", l: "#f9dc7e", g: "#e2a21d", d: "#a8680c" }, rows: [
+    "...ooo...", "..ohlgo..", ".ohsllgdo", "ohsllggdo", "ohllgggdo", "ozlzgzgzo", "olzgzgzdo", "oggggdddo", ".oggdddo.", "..odddo..", "...ooo..."] },
+  poster: { pal: { o: INK, p: "#f2deb0", q: "#c9a870", r: "#b3261e", k: "#2a1608", y: "#e2a21d", w: "#fff2d6" }, rows: [
+    "......y......", ".ooooooooooo.", ".orrrrrrrrro.", ".orwrwrwrwro.", ".orrrrrrrrro.", ".oppppppppqo.", ".oppkkkkkppo.",
+    ".opkkkkkkkpo.", ".oppqqqqqppo.", ".oppkqqqkppo.", ".oppqqqqqppo.", ".oppqkkkqppo.", ".opyyyyyyypo.", ".opppppppqqo.", "..oppo.oppo..", "...o....o...."] },
+  star: { pal: { y: "#ffd23a", l: "#fff2c8" }, rows: [
+    "...y...", "..yly..", "yyyyyyy", ".yylyy.", "..yyy..", ".yy.yy.", ".y...y."] },
+};
+const propCache = {};
+export function getProp(name) {
+  if (!propCache[name]) {
+    const { pal, rows } = PROPS[name];
+    const c = document.createElement("canvas");
+    c.width = rows[0].length; c.height = rows.length;
+    const g = c.getContext("2d");
+    rows.forEach((r, y) => [...r].forEach((ch, x) => { if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); } }));
+    propCache[name] = c;
+  }
+  return propCache[name];
 }

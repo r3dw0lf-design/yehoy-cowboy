@@ -277,7 +277,7 @@ function showBanner(title, sub, kind) {
 const LEGEND = `
   <div class="legend">
     <span>Vulture <b>20</b></span><span>Crow <b>40</b></span><span>Hawk <b>70</b></span>
-    <span>Sparrow <b>100</b></span><span>Big Buzzard <b>150</b> (3 hits)</span><span>Golden Eagle <b>250</b></span>
+    <span>Sparrow <b>100</b></span><span>Big Buzzard <b>150</b> (3 hits)</span><span>Golden Eagle <b>250</b></span><span>Night Owl <b>180</b></span><span>Sheriff Dove <b>-50</b> DON'T SHOOT!</span><span>WANTED bird <b>x3</b></span><span>Golden Egg <b>+2 AMMO</b></span><span>Dead Eye <b>SPACE</b> / right-click</span>
   </div>`;
 
 // ---------------- SINGLE PLAYER ----------------

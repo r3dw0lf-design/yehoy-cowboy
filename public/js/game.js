@@ -3,7 +3,7 @@
 // exact same birds at the exact same moment (same seed + synced clock).
 import { W, H, HORIZON } from "./scene.js";
 import { drawBackdropGame } from "./backdrop.js";
-import { BIRD_TYPES, getSprite, spriteSize, drawText, textWidth } from "./sprites.js";
+import { BIRD_TYPES, FRAMES, getSprite, getProp, spriteSize, drawText, textWidth } from "./sprites.js";
 import { sfx } from "./sfx.js";
 import { gunStats } from "./guns.js";
 import { drawGun, GUN_ART } from "./guns-art.js";
@@ -30,7 +30,7 @@ function pickType(rng, level) {
   const list = [];
   let total = 0;
   for (const [name, t] of Object.entries(BIRD_TYPES)) {
-    if (level < t.minLevel) continue;
+    if (level < t.minLevel || t.hidden) continue;
     let w = t.weight;
     if (t.big && !t.boss) w += level * 0.15; // bigger birds show up more as you go
     if (t.boss) w += level * 0.35;
@@ -71,6 +71,8 @@ function makeBird(rng, level, spawnT) {
     h,
     hx, hy, hw, hh, // hit box inside the sprite (unflipped)
     flashUntil: 0,
+    wanted: !spec.friendly && !spec.boss && rng() < 0.09, // WANTED bird: x3 points
+    eggAt: !spec.friendly && !spec.rare && !spec.boss && rng() < 0.22 ? 1.2 + rng() * 2 : -1, // drops a golden egg
   };
 }
 
@@ -117,6 +119,10 @@ export class Game {
     this.t = 0;
     this.birds = [];
     this.falling = [];
+    this.eggs = [];
+    this.fx = []; // little particle effects (feathers, coins, shards, rings)
+    this.eye = 0; // Dead Eye meter 0..100 (single player)
+    this.eyeOn = 0; // seconds of slow-mo left
     this.particles = [];
     this.popups = [];
     this.cooldown = 0;
@@ -148,6 +154,7 @@ export class Game {
     this._onMove = (e) => this.setPointer(e);
     this._onDown = (e) => {
       this.setPointer(e);
+      if (e.button === 2) { this.fireEye(); return; }
       if (this.paused) {
         this.setPaused(false);
         return;
@@ -155,11 +162,14 @@ export class Game {
       this.shoot(this.pointer.x, this.pointer.y);
     };
     this._onKey = (e) => {
+      if (this.mode === "single" && !this.paused && (e.code === "Space" || e.key === "Shift")) { e.preventDefault(); this.fireEye(); }
       if (this.mode === "single" && (e.key === "p" || e.key === "P" || e.key === "Escape")) this.setPaused(!this.paused);
     };
     this._onVis = () => {
       if (document.hidden && this.mode === "single" && !this.over) this.setPaused(true);
     };
+    this._onCtx = (e) => e.preventDefault();
+    canvas.addEventListener("contextmenu", this._onCtx);
     canvas.addEventListener("pointermove", this._onMove);
     canvas.addEventListener("pointerdown", this._onDown);
     window.addEventListener("keydown", this._onKey);
@@ -173,6 +183,7 @@ export class Game {
     cancelAnimationFrame(this._raf);
     this.canvas.removeEventListener("pointermove", this._onMove);
     this.canvas.removeEventListener("pointerdown", this._onDown);
+    this.canvas.removeEventListener("contextmenu", this._onCtx);
     window.removeEventListener("keydown", this._onKey);
     document.removeEventListener("visibilitychange", this._onVis);
     this.dead = true;
@@ -208,7 +219,8 @@ export class Game {
     this.last = now;
     if (!this.paused) {
       if (this.mode === "duel") this.t = this.o.getClock();
-      else if (!this.over) this.t += dt;
+      else if (!this.over) this.t += dt * (this.eyeOn > 0 ? 0.38 : 1);
+      this.eyeOn = Math.max(0, this.eyeOn - dt);
       this.animT += dt;
       this.update(dt);
     }
@@ -222,6 +234,12 @@ export class Game {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.recoil = Math.max(0, this.recoil - dt * 6);
     this.flash = Math.max(0, this.flash - dt);
+    this.fx = this.fx.filter((f) => {
+      f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt;
+      if (f.g) f.vy += f.g * dt;
+      if (f.sway) f.x += Math.sin(f.life * 7 + f.ph) * f.sway * dt;
+      return f.life > 0 && f.y < H + 10;
+    });
     this.shake = Math.max(0, this.shake - dt * 8);
 
     if (!this.over && t >= 0) {
@@ -234,6 +252,8 @@ export class Game {
         this.o.onBanner && this.o.onBanner(`LEVEL ${lvl}`, t2 ? `${t2[1].label.toUpperCase()}S INCOMING` : "FASTER BIRDS", "level");
       }
 
+      this.eggTick(t);
+      this.ambient(t, dt);
       // spawning
       if (this.mode === "single") {
         const cap = Math.min(9, 3 + Math.floor(this.level / 2));
@@ -306,8 +326,11 @@ export class Game {
     this.shake = gs.multi ? 1.8 : gs.dmg > 1 ? 1.5 : 1;
     this.muzzleEffects();
 
+    const egg = this.hitEgg(px, py, gs.pad + (this.eyeOn > 0 ? 3 : 0));
+    if (egg) { this.collectEgg(egg); return; }
+
     // which birds did the shot hit? (shotguns hit everything in range, others the topmost bird)
-    const pad = gs.pad;
+    const pad = gs.pad + (this.eyeOn > 0 ? 3 : 0);
     const targets = [];
     for (let i = this.birds.length - 1; i >= 0; i--) {
       const b = this.birds[i];
@@ -322,12 +345,24 @@ export class Game {
 
     let refilled = false;
     if (targets.length) {
-      this.hits++;
-      this.streak++;
+      const onlyDove = targets.every(({ b }) => BIRD_TYPES[b.type].friendly);
+      if (!onlyDove) { this.hits++; this.streak++; }
       this.bestStreak = Math.max(this.bestStreak, this.streak);
       const combo = comboMult(this.streak);
       for (const { b, p } of targets) {
         const spec = BIRD_TYPES[b.type];
+        if (spec.friendly) { // oops: that was the Sheriff's Dove
+          this.score = Math.max(0, this.score + spec.points);
+          this.streak = 0;
+          this.birds = this.birds.filter((x) => x !== b);
+          this.falling.push({ type: b.type, x: p.x, y: p.y, vx: b.dir * 14, vy: -30, dir: b.dir, spin: 0, w: b.w, h: b.h });
+          this.burst(p.x + b.w / 2, p.y + b.h / 2, "#ffffff", 14);
+          for (let i = 0; i < 16; i++) this.addFx({ kind: "feather", x: p.x + b.w / 2, y: p.y + b.h / 2, vx: (Math.random() - 0.5) * 90, vy: -10 - Math.random() * 40, g: 35, sway: 22, life: 1.4, color: i % 3 ? "#ffffff" : "#c9d2e4" });
+          this.popups.push({ text: "-50", x: p.x + b.w / 2 - 6, y: p.y - 4, life: 1.1, color: "#ff5a4a" });
+          sfx.empty();
+          this.o.onBanner && this.o.onBanner("OH NO!", "THAT WAS THE SHERIFF'S DOVE", "reload");
+          continue;
+        }
         b.hp -= gs.dmg;
         if (b.hp > 0) {
           b.flashUntil = performance.now() + 120;
@@ -337,7 +372,7 @@ export class Game {
         }
         this.kills++;
         const lvl = this.mode === "single" ? this.currentLevel : this.level;
-        const pts = Math.round(spec.points * pointsMult(lvl) * combo * gs.scoreMult);
+        const pts = Math.round(spec.points * pointsMult(lvl) * combo * gs.scoreMult * (b.wanted ? 3 : 1));
         this.score += pts;
         this.birds = this.birds.filter((x) => x !== b);
         this.falling.push({ type: b.type, x: p.x, y: p.y, vx: b.dir * 14, vy: -30, dir: b.dir, spin: 0, w: b.w, h: b.h });
@@ -346,6 +381,14 @@ export class Game {
         this.popups.push({ text: `+${pts}`, x: p.x + b.w / 2 - textWidth(`+${pts}`) / 2, y: p.y - 4, life: 1.0, color: combo > 1 ? "#ffd75a" : "#ffffff" });
         if (combo > 1) this.popups.push({ text: `x${combo}`, x: p.x + b.w / 2 - 4, y: p.y - 12, life: 0.9, color: "#ff8ab0" });
         sfx.kill(combo);
+        if (this.mode === "single" && !(this.eyeOn > 0)) this.eye = Math.min(100, this.eye + 14);
+        if (b.wanted) {
+          this.ammo = Math.min(gs.maxAmmo, this.ammo + 2);
+          this.burst(p.x + b.w / 2, p.y + b.h / 2, "#ffd23a", 14, true);
+          this.addFx({ kind: "poster", x: p.x + b.w / 2 - 6, y: p.y - 18, vx: b.dir * 12, vy: -30, g: 150, life: 1.2 });
+          for (let i = 0; i < 10; i++) this.addFx({ kind: "coin", x: p.x + b.w / 2, y: p.y, vx: (Math.random() - 0.5) * 90, vy: -30 - Math.random() * 60, g: 190, life: 1.0 });
+          this.o.onBanner && this.o.onBanner("BOUNTY!", "WANTED BIRD DOWN  x3  +2 AMMO", "ammo");
+        }
 
         // supply drops: every few kills, random bullets (bigger with a lucky gun)
         this.refillNeed--;
@@ -384,6 +427,118 @@ export class Game {
         this.o.onBanner && this.o.onBanner("RELOADING", "OUT OF AMMO", "reload");
       }
     }
+  }
+
+  // A slow, looping day cycle: sunset -> night -> dawn -> sunset. Duels run exactly one cycle on the synced clock
+  // (same sky for both players); single player takes 4 minutes per cycle.
+  duskNow() {
+    const t = Math.max(0, this.t), period = this.mode === "duel" ? this.o.duration : 240;
+    const c = (t / period) % 1, k = Math.min(1, (1 - Math.abs(2 * c - 1)) * 1.6);
+    this._phase = c;
+    return 0.85 * k * k * (3 - 2 * k); // smoothstep, with a long dark plateau in the middle of the night
+  }
+  addFx(o) { this.fx.push({ vx: 0, vy: 0, g: 0, ph: Math.random() * 6, ...o, max: o.life }); }
+  // ambient life: dove feathers, owl dust, bounty glitter, egg sparkle trail
+  ambient(t, dt) {
+    const r = Math.random;
+    for (const b of this.birds) {
+      const s = BIRD_TYPES[b.type], p = birdPos(b, t), cx = p.x + b.w / 2, cy = p.y + b.h / 2;
+      if (s.friendly && r() < dt * 7) this.addFx({ kind: "feather", x: cx, y: cy + 3, vx: -b.dir * 6 + (r() - 0.5) * 8, vy: 7, sway: 18, life: 1.3, color: "#ffffff" });
+      if (s.night && r() < dt * 4) this.addFx({ kind: "feather", x: cx, y: cy + 4, vx: -b.dir * 8, vy: 6, sway: 14, life: 1.2, color: "#c9b890" });
+      if (b.wanted && r() < dt * 9) this.addFx({ kind: "spark", x: cx + (r() - 0.5) * 12, y: p.y - 12, vy: -10, life: 0.6, color: "#ffd23a" });
+    }
+    for (const e of this.eggs) if (r() < dt * 14) this.addFx({ kind: "spark", x: this.eggX(e, t) + 4 + (r() - 0.5) * 6, y: this.eggY(e, t) + 2, vy: -6, life: 0.5, color: "#ffe27a" });
+  }
+  drawFx(ctx) {
+    for (const f of this.fx) {
+      const a = Math.max(0, Math.min(1, f.life / f.max)), x = Math.round(f.x), y = Math.round(f.y);
+      ctx.globalAlpha = f.kind === "poster" || f.kind === "bullet" ? Math.min(1, a * 2) : a;
+      ctx.fillStyle = f.color || "#fff";
+      if (f.kind === "feather") { ctx.fillRect(x, y, 2, 1); ctx.fillRect(x + 1, y + 1, 1, 1); }
+      else if (f.kind === "spark") { ctx.fillRect(x, y, 1, 1); if (a > 0.5) { ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y - 1, 1, 3); } }
+      else if (f.kind === "shard") ctx.fillRect(x, y, 2, 2);
+      else if (f.kind === "coin") { const w = Math.abs(Math.sin(f.life * 16)) > 0.5 ? 3 : 1; ctx.fillStyle = "#150a05"; ctx.fillRect(x - 1, y - 1, w + 2, 4); ctx.fillStyle = "#ffd23a"; ctx.fillRect(x, y, w, 2); ctx.fillStyle = "#fff2c8"; ctx.fillRect(x, y, 1, 1); }
+      else if (f.kind === "bullet") { ctx.fillStyle = "#150a05"; ctx.fillRect(x - 1, y - 1, 4, 7); ctx.fillStyle = "#e0b040"; ctx.fillRect(x, y + 1, 2, 4); ctx.fillStyle = "#c0764a"; ctx.fillRect(x, y, 2, 1); }
+      else if (f.kind === "ring") { const r = f.r0 + (1 - a) * f.r1; for (let i = 0; i < 28; i++) ctx.fillRect(Math.round(x + Math.cos(i / 4.456) * r), Math.round(y + Math.sin(i / 4.456) * r), 1, 1); }
+      else if (f.kind === "splat") { ctx.fillStyle = "#ffd23a"; ctx.fillRect(x - 5, y, 11, 2); ctx.fillRect(x - 3, y - 1, 7, 1); ctx.fillStyle = "#fff2c8"; ctx.fillRect(x - 2, y, 2, 1); }
+      else if (f.kind === "poster") { const po = getProp("poster"); ctx.save(); ctx.translate(x + 6, y + 8); ctx.rotate(f.life * 7); ctx.drawImage(po, -6, -8); ctx.restore(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---- golden eggs: some birds drop one; shoot it before it lands for points + 2 ammo ----
+  eggTick(t) {
+    for (const b of this.birds) {
+      if (b.eggAt >= 0 && !b.egged && t - b.spawnT >= b.eggAt) {
+        b.egged = true;
+        const p = birdPos(b, t);
+        this.eggs.push({ x: p.x + b.w / 2 - 4, y: p.y + b.h - 3, t0: t });
+      }
+    }
+    this.eggs = this.eggs.filter((e) => {
+      const y = this.eggY(e, t);
+      if (y > HORIZON - 8) { this.burst(e.x + 4, HORIZON - 8, "#f4bd2c", 6); this.addFx({ kind: "splat", x: e.x + 4, y: HORIZON - 9, life: 1 }); return false; }
+      return true;
+    });
+  }
+  eggY(e, t) { return e.y + 24 * (t - e.t0); }
+  eggX(e, t) { return e.x + Math.sin((t - e.t0) * 4) * 2; }
+  hitEgg(px, py, pad) {
+    const t = this.t;
+    for (const e of this.eggs) {
+      const x = this.eggX(e, t), y = this.eggY(e, t);
+      if (px >= x - pad && px <= x + 9 + pad && py >= y - pad && py <= y + 11 + pad) return e;
+    }
+    return null;
+  }
+  collectEgg(e) {
+    const t = this.t, x = this.eggX(e, t), y = this.eggY(e, t);
+    this.eggs = this.eggs.filter((q) => q !== e);
+    this.hits++; this.streak++;
+    this.bestStreak = Math.max(this.bestStreak, this.streak);
+    const pts = Math.round(100 * pointsMult(this.level) * comboMult(this.streak));
+    this.score += pts;
+    this.ammo = Math.min(this.gs.maxAmmo, this.ammo + 2);
+    this.burst(x + 4, y + 5, "#ffd23a", 14, true);
+    this.burst(x + 4, y + 5, "#fff2c8", 8);
+    this.popups.push({ text: `+${pts}`, x: x - 2, y: y - 6, life: 1.0, color: "#ffd75a" });
+    for (let i = 0; i < 9; i++) this.addFx({ kind: "shard", x: x + 4, y: y + 5, vx: (Math.random() - 0.5) * 80, vy: -20 - Math.random() * 45, g: 170, life: 0.75, color: ["#ffd23a", "#fff2c8", "#e2a21d", "#a8680c"][i % 4] });
+    for (let i = 0; i < 2; i++) this.addFx({ kind: "bullet", x: x + 1 + i * 6, y: y - 2, vy: -26, life: 0.9 });
+    this.addFx({ kind: "ring", x: x + 4, y: y + 5, r0: 2, r1: 16, life: 0.4, color: "#ffe27a" });
+    sfx.ammo();
+    this.o.onBanner && this.o.onBanner("GOLDEN EGG!", "+2 AMMO", "ammo");
+  }
+
+  // ---- Dead Eye: fill the meter with kills, then slow time for a few seconds (single player) ----
+  fireEye() {
+    if (this.mode !== "single" || this.over || this.eye < 100 || this.eyeOn > 0) return;
+    this.eye = 0;
+    this.eyeOn = 4;
+    this.addFx({ kind: "ring", x: this.pointer.x, y: this.pointer.y, r0: 4, r1: 130, life: 0.6, color: "#ff8a4a" });
+    sfx.level();
+    this.o.onBanner && this.o.onBanner("DEAD EYE", "TIME SLOWS - BIGGER AIM", "combo");
+  }
+  drawEyeFx(ctx) {
+    if (this.mode !== "single") return;
+    if (this.eyeOn > 0) { // sepia wash + red corner vignette
+      const a = Math.min(1, this.eyeOn * 2) * 0.22;
+      ctx.fillStyle = `rgba(90,40,10,${a})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = `rgba(150,20,10,${a * 1.4})`;
+      for (let i = 0; i < 6; i++) { ctx.fillRect(i, i, W - i * 2, 1); ctx.fillRect(i, H - 1 - i, W - i * 2, 1); ctx.fillRect(i, i, 1, H - i * 2); ctx.fillRect(W - 1 - i, i, 1, H - i * 2); }
+    }
+    const x = 5, y = H - 14, w = 46, ready = this.eye >= 100 && !(this.eyeOn > 0);
+    const pulse = ready && Math.floor(this.animT * 4) % 2 === 0;
+    ctx.fillStyle = "#150a05"; ctx.fillRect(x - 1, y - 1, w + 2, 9);
+    ctx.fillStyle = pulse ? "#ff5a4a" : "#4a2a14"; ctx.fillRect(x, y, w, 7);
+    const fill = this.eyeOn > 0 ? (this.eyeOn / 4) * w : (this.eye / 100) * w;
+    ctx.fillStyle = this.eyeOn > 0 ? "#ff8a4a" : ready ? "#ffe27a" : "#e2a21d"; ctx.fillRect(x, y, Math.round(fill), 7);
+    ctx.fillStyle = "#fff2c8"; ctx.fillRect(x, y, Math.round(fill), 1);
+    // little eye icon
+    ctx.fillStyle = "#150a05"; ctx.fillRect(x + 2, y - 8, 9, 5); ctx.fillStyle = "#fff2c8"; ctx.fillRect(x + 3, y - 7, 7, 3);
+    ctx.fillStyle = ready && pulse ? "#ff5a4a" : "#b3261e"; ctx.fillRect(x + 5, y - 7, 3, 3); ctx.fillStyle = "#150a05"; ctx.fillRect(x + 6 + Math.max(-1, Math.min(1, Math.round((this.pointer.x - W / 2) / (W / 5)))), y - 6, 1, 1);
+    if (ready) { ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.fillRect(x + ((this.animT * 34) % w), y, 2, 7); }
+    if (ready) drawText(ctx, "SPACE", x + 14, y - 8, "#ffe27a");
   }
 
   rifleAngle() {
@@ -443,14 +598,15 @@ export class Game {
     ctx.imageSmoothingEnabled = false;
     ctx.save();
     if (this.shake > 0.05) ctx.translate(Math.round((Math.random() - 0.5) * 3 * this.shake), Math.round((Math.random() - 0.5) * 3 * this.shake));
-    drawBackdropGame(ctx, this.animT, { dusk: Math.min(0.5, (this.level - 1) * 0.05) });
+    const dusk = this.duskNow(), nightN = Math.max(0, Math.min(1, (dusk - 0.2) / 0.5));
+    drawBackdropGame(ctx, this.animT, { dusk, phase: this._phase });
     const t = this.t;
     const nowMs = performance.now();
 
     for (const b of this.birds) {
       const spec = BIRD_TYPES[b.type];
       const p = birdPos(b, t);
-      const frame = Math.floor((t - b.spawnT) * spec.flap) % 4;
+      const frame = Math.floor((t - b.spawnT) * spec.flap * 1.5) % FRAMES; // x1.5: same wingbeat speed, 6 frames per cycle
       const gold = !!spec.sparkle;
       // golden bird: a diagonal glint sweeps over it every ~1.6s
       let shine = -1;
@@ -458,17 +614,25 @@ export class Game {
         const ph = (this.animT * 0.62 + b.id * 0.37) % 1;
         if (ph < 0.55) shine = Math.round(-6 + (ph / 0.55) * (b.w + b.h * 0.55 + 12));
       }
-      const spr = getSprite(b.type, Math.abs(frame), nowMs < b.flashUntil, shine);
+      const blink = b.type === "owl" && (this.animT * 0.37 + b.id * 0.53) % 1 < 0.06; // owls blink
+      const spr = getSprite(blink ? "owlb" : b.type, Math.abs(frame), nowMs < b.flashUntil, shine);
       const x = Math.round(p.x), y = Math.round(p.y);
       if (gold) this.drawGoldAura(ctx, b, x, y);
-      if (b.dir > 0) ctx.drawImage(spr, x, y);
-      else {
-        ctx.save();
-        ctx.translate(x + spr.width, y);
-        ctx.scale(-1, 1);
-        ctx.drawImage(spr, 0, 0);
-        ctx.restore();
+      const draw = (sp, ox, oy) => {
+        if (b.dir > 0) ctx.drawImage(sp, x + ox, y + oy);
+        else { ctx.save(); ctx.translate(x + sp.width + ox, y + oy); ctx.scale(-1, 1); ctx.drawImage(sp, 0, 0); ctx.restore(); }
+      };
+      if (nightN > 0.05) { // moonlit rim so dark birds stay readable against the night sky
+        ctx.globalAlpha = 0.34 * nightN;
+        const rim = getSprite(b.type, Math.abs(frame), true);
+        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) draw(rim, ox, oy);
+        ctx.globalAlpha = 1;
       }
+      if (this.eyeOn > 0) for (const k of [0.3, 0.6]) { // Dead Eye afterimages
+        const q = birdPos(b, t - k);
+        ctx.globalAlpha = 0.3 - k * 0.3; draw(spr, Math.round(q.x) - x, Math.round(q.y) - y); ctx.globalAlpha = 1;
+      }
+      draw(spr, 0, 0);
       if (b.maxHp > 1) {
         const hx0 = x + (b.dir > 0 ? b.hx : b.w - b.hx - b.hw), hy0 = y + b.hy - 6;
         ctx.fillStyle = "#150a05";
@@ -477,10 +641,33 @@ export class Game {
         ctx.fillRect(hx0 + 1, hy0 + 1, Math.round(((b.hw - 2) * b.hp) / b.maxHp), 2);
       }
       if (gold) this.drawGoldSparkles(ctx, b, x, y);
+      if (spec.friendly) { // sheriff's badge on the dove's chest, with a passing glint
+        const sx = x + Math.round(b.w / 2) - 3, sy = y + Math.round(b.h / 2) - 2 + (frame === 2 || frame === 3 ? 1 : 0);
+        ctx.drawImage(getProp("star"), sx, sy);
+        if ((this.animT * 0.5 + b.id * 0.31) % 1 < 0.1) { ctx.fillStyle = "#fff"; ctx.fillRect(sx + 1, sy + 3, 5, 1); ctx.fillRect(sx + 3, sy + 1, 1, 5); }
+      }
+      if (b.wanted) { // WANTED poster: swings on a string, pulses red, glitters
+        const po = getProp("poster"), pw = po.width, ph = po.height, at = this.animT, sw = Math.sin(at * 2.6 + b.id) * 2.4;
+        const ox = x + Math.round(b.w / 2) - Math.floor(pw / 2), oy = y - ph - 3 + Math.round(Math.sin(at * 3 + b.id));
+        ctx.globalAlpha = 0.1 + 0.08 * Math.sin(at * 5); ctx.fillStyle = "#ff4a3a"; ctx.fillRect(ox - 2, oy - 1, pw + 4, ph + 2); ctx.globalAlpha = 1;
+        ctx.fillStyle = "#d8c08c"; ctx.fillRect(x + Math.round(b.w / 2), oy + ph - 1, 1, Math.max(1, y - oy - ph + 4));
+        for (let r = 0; r < ph; r++) ctx.drawImage(po, 0, r, pw, 1, ox + Math.round(sw * (r / ph)), oy + r, pw, 1);
+        const oa = at * 4 + b.id; ctx.fillStyle = "#ffe27a";
+        ctx.fillRect(Math.round(ox + pw / 2 + Math.cos(oa) * (pw / 2 + 3)), Math.round(oy + ph / 2 + Math.sin(oa) * (ph / 2 + 2)), 1, 1);
+      }
+    }
+
+    for (const e of this.eggs) { // golden eggs, falling slowly with a glint
+      const ex = Math.round(this.eggX(e, t)), ey = Math.round(this.eggY(e, t));
+      ctx.fillStyle = "rgba(255,210,70,0.16)"; ctx.fillRect(ex - 2, ey - 1, 13, 13);
+      ctx.fillStyle = "rgba(255,210,70,0.14)"; ctx.fillRect(ex - 1, ey - 2, 11, 15);
+      const eg = getProp("egg"), rk = Math.sin(this.animT * 6 + ex) * 1.6; // egg rocks as it falls
+      for (let r = 0; r < eg.height; r++) ctx.drawImage(eg, 0, r, eg.width, 1, ex + Math.round(rk * ((r - 5) / 5)), ey + r, eg.width, 1);
+      if (Math.sin(this.animT * 9 + ex) > 0.55) { ctx.fillStyle = "#ffffff"; ctx.fillRect(ex + 2, ey + 3, 1, 1); ctx.fillRect(ex + 1, ey + 3, 3, 1); ctx.fillRect(ex + 2, ey + 2, 1, 3); }
     }
 
     for (const f of this.falling) {
-      const spr = getSprite(f.type, 2);
+      const spr = getSprite(f.type, 3);
       ctx.save();
       ctx.translate(Math.round(f.x + f.w / 2), Math.round(f.y + f.h / 2));
       ctx.rotate((Math.floor(f.spin) * Math.PI) / 2 * f.dir * 0.5);
@@ -495,6 +682,8 @@ export class Game {
     }
     for (const p of this.popups) drawText(ctx, p.text, Math.round(p.x), Math.round(p.y), p.color);
 
+    this.drawFx(ctx);
+    this.drawEyeFx(ctx);
     this.drawRifle(ctx);
     ctx.restore();
     this.drawCrosshair(ctx);
