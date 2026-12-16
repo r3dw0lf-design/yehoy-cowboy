@@ -327,3 +327,12 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }      /* the scrollbar nev
 .btn:disabled::after { display: none; }
 .btn, .chip, .row, .gun-card { transition: none; }
 .btn:active { transition: none; }
+
+/* loading / error screen; the delayed fade avoids a flash on fast connections */
+#loader { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; text-align: center; background: #1c0c3f; color: #ffe9a0; font: 12px/1.8 "Press Start 2P", monospace; animation: loader-in .2s .3s both; }
+#loader[hidden], #loader [hidden] { display: none; }
+#loader .wire { font-size: 28px; animation: wire 1s steps(4) infinite; }
+#loader.failed { color: #ff8a7a; animation: none; }
+#loader.failed .wire { animation: none; }
+@keyframes loader-in { from { opacity: 0; } }
+@keyframes wire { 50% { opacity: .2; } }

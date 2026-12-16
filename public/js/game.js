@@ -215,7 +215,7 @@ export class Game {
 
   frame(now) {
     if (this.dead) return;
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); // first rAF stamp can predate this.last
     this.last = now;
     if (!this.paused) {
       if (this.mode === "duel") this.t = this.o.getClock();

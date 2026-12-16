@@ -96,6 +96,7 @@ function every(fn, ms) {
   return id;
 }
 function cleanup() {
+  loader.hide();
   clearTimers();
   if (S.game) { S.game.destroy(); S.game = null; }
   if (S.lobbyId && S.lobbyReady) { api.ready(S.lobbyId, false).catch(() => {}); }
@@ -190,6 +191,7 @@ function renderAuth(mode = "login") {
     }
     const btn = $("#go");
     btn.disabled = true;
+    loader.show("Sending your telegram...");
     try {
       const r = signup ? await api.signup(u, p) : await api.login(u, p);
       S.user = r.user;
@@ -197,6 +199,7 @@ function renderAuth(mode = "login") {
       go("menu");
       loadArmory().then(refreshPlate);
     } catch (ex) {
+      loader.hide();
       err.textContent = ex.message;
       btn.disabled = false;
     }
@@ -589,7 +592,18 @@ function renderLobby({ id }) {
     paint(d);
   };
 
-  const refresh = async () => { try { handle(await fetchDuel(id)); } catch (e) { if (e.status === 404) go("hub"); } };
+  loader.show("Reaching the saloon...");
+  let loaded = false;
+  const refresh = async () => {
+    try {
+      const d = await fetchDuel(id);
+      if (!loaded) { loaded = true; loader.hide(); }
+      handle(d);
+    } catch (e) {
+      if (e.status === 404) go("hub");
+      else if (!loaded) loader.fail(e.message);
+    }
+  };
   refresh();
   every(refresh, 1200);
   every(() => { if (S.lobbyReady && !started) api.ready(id, true).catch(() => {}); }, 10000); // keep "ready" fresh
@@ -881,7 +895,8 @@ function renderArmory({ tab = "armory" } = {}) {
     startPolling();
     go("menu");
     loadArmory().then(refreshPlate);
-  } catch {
-    go("auth");
+  } catch (e) {
+    if (e.status === 401) go("auth");
+    else loader.fail(e.message);
   }
 })();

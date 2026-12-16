@@ -13,6 +13,34 @@
 <body>
   <canvas id="bg" width="512" height="256" aria-hidden="true"></canvas>
   <div id="app"></div>
+  <div id="loader" role="status">
+    <div class="wire" aria-hidden="true">&middot; &ndash; &middot; &middot; &ndash;</div>
+    <p id="loaderMsg">Loading the game...</p>
+    <button class="btn gold" id="loaderRetry" type="button" hidden>TRY AGAIN</button>
+  </div>
+  <script>
+    // plain script, so it still works if the game's own code fails to load
+    (() => {
+      const el = document.getElementById("loader"), msg = document.getElementById("loaderMsg"), retry = document.getElementById("loaderRetry");
+      let slow;
+      const set = (text, failed) => {
+        clearTimeout(slow);
+        msg.textContent = text;
+        retry.hidden = !failed;
+        el.classList.toggle("failed", failed);
+        el.hidden = false;
+      };
+      const fail = (text) => set(text, true);
+      const show = (text) => { set(text, false); slow = setTimeout(() => fail("The wire's gone quiet. Check your connection."), 15000); };
+      window.loader = { show, fail, hide: () => { clearTimeout(slow); el.hidden = true; } };
+      retry.onclick = () => location.reload();
+      addEventListener("error", (e) => {
+        if (e.target === window) fail("Something broke: " + e.message);
+        else if (e.target.tagName === "SCRIPT") fail("Couldn't load the game. Check your connection.");
+      }, true);
+      show("Loading the game...");
+    })();
+  </script>
   <div id="toasts" aria-live="polite"></div>
   <div id="sound">
     <button id="musicBtn" type="button" title="Toggle music">MUSIC ON</button>
