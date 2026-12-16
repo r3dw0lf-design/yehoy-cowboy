@@ -190,10 +190,12 @@ function spill(g,cx,y0,h,w0,w1,a){for(let dy=0;dy<h;dy++){const w=w0+(w1-w0)*dy/
 function halo(g,cx,cy,r,a){for(let k=3;k>=1;k--){const rr=r*k/3;for(let dy=-rr;dy<=rr;dy++){const w=Math.sqrt(rr*rr-dy*dy);rc(g,cx-w,cy+dy,w*2,1,`rgba(255,168,64,${a})`)}}}
 
 const wireY=x=>{const a=at(0,0),b=at(1,0),t=(x-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*t+(b[0]-a[0])*.05*4*t*(1-t)};
+// tiny Christmas cap for the background animals; x,y = left end of the brim
+function hat(g,x,y){rc(g,x,y,3,1,'#fff');rc(g,x,y-1,2,1,'#e8332b');px(g,x,y-2,'#fff')}
 function crows(g,t){[206,219,228].forEach((x0,k)=>{const ph=(t+k*5.3)%18;let x=x0,y=wireY(x0)-4,fly=0;
  if(ph<2.5){const u=ph/2.5;x+=u*60;y-=u*34+Math.sin(u*6)*2;fly=1}else if(ph<14)return;else if(ph<16.5){const u=(ph-14)/2.5;x+=(1-u)*60;y-=(1-u)*34;fly=1}
- if(fly){for(const[dx,dy]of VU[Math.sin(t*22+k)>0?0:1])px(g,x+3+dx*.8,y+2+dy,'#241030');return}
- put(g,CROW,x,y+(Math.sin(t*2.3+k*2)>.93?1:0))})}
+ if(fly){for(const[dx,dy]of VU[Math.sin(t*22+k)>0?0:1])px(g,x+3+dx*.8,y+2+dy,'#241030');hat(g,x+2,y+1);return}
+ const by=y+(Math.sin(t*2.3+k*2)>.93?1:0);put(g,CROW,x,by);hat(g,x,by-1)})}
 function train(g,t){const hx=((t*24)%(W+240))-110,Y=HZ-1;
  for(let i=0;i<10;i++){g.globalAlpha=(1-i/10)*.5;const z=1+Math.floor(i*.35);rc(g,hx-3-i*5-z,Y-9-i*1.1+Math.sin(t*4+i)*.8,z+1,z+1,'#e8d4e4')}g.globalAlpha=1;
  for(let i=1;i<=5;i++){const x0=hx-14-i*13;rc(g,x0,Y-5,11,5,'#241030');rc(g,x0,Y-5,11,1,'#8a3a4a');for(let k=0;k<3;k++)px(g,x0+2+k*3,Y-3,Math.sin(t*3+i*k)>-.8?'#ffd35e':'#7a4a2a');rc(g,x0,Y,11,1,'#0e0618')}
@@ -214,9 +216,9 @@ function shoot(g,t){const c=Math.floor(t/9),l=t-c*9;if(l>.8)return;const u=l/.8,
 function lanterns(g,t){for(const x0 of[79,103]){const sw=Math.round(Math.sin(t*1.6+x0)*1.4),x=x0+sw;ln(g,x0,185,x,190,'#2a150f');rc(g,x-3,190,7,2,'#2a150f');rc(g,x-2,192,5,7,'#ffd35e');rc(g,x-1,193,3,4,'#fff4b0');rc(g,x-3,192,1,7,'#3b2014');rc(g,x+3,192,1,7,'#3b2014');rc(g,x-3,199,7,2,'#2a150f')}}
 function notes(g,t){for(let i=0;i<3;i++){const a=(t*.4+i/3)%1,x=132+Math.sin(a*7+i*2)*5+a*8,y=196-a*30;g.globalAlpha=Math.min(1,(1-a)*1.6);rc(g,x,y+3,3,2,'#ffe9a0');rc(g,x+2,y-1,1,5,'#ffe9a0');if(i%2)rc(g,x+2,y-1,3,1,'#ffe9a0')}g.globalAlpha=1}
 function lizard(g,t){const c=Math.floor(t/26),l=t-c*26;if(l>8)return;const x=hs(c,2)*120+l*40,y=243+Math.floor(hs(c,5)*6),f=Math.floor(t*14)%2;
- rc(g,x,y+3,9,1,'rgba(30,8,40,.4)');rc(g,x,y,6,2,'#5a6a24');rc(g,x+6,y,3,2,'#7a8a34');px(g,x+8,y,'#ffe27a');ln(g,x,y+1,x-6,y+(f?0:2),'#5a6a24');px(g,x+1,y+2+f,'#3a4a18');px(g,x+4,y+2+(1-f),'#3a4a18')}
+ rc(g,x,y+3,9,1,'rgba(30,8,40,.4)');rc(g,x,y,6,2,'#5a6a24');rc(g,x+6,y,3,2,'#7a8a34');px(g,x+8,y,'#ffe27a');hat(g,x+6,y-1);ln(g,x,y+1,x-6,y+(f?0:2),'#5a6a24');px(g,x+1,y+2+f,'#3a4a18');px(g,x+4,y+2+(1-f),'#3a4a18')}
 function flock(g,t){const c=Math.floor(t/30),l=t-c*30;if(l>14)return;const x0=-30+l*(W+60)/14,y0=96+hs(c,6)*18;
- for(let i=0;i<6;i++){const x=x0-i*7+(i%2)*3,y=y0+(i%2?3:0)+i*.8+Math.sin(t*1.5+i)*1.5;g.globalAlpha=.75;for(const[dx,dy]of VU[Math.sin(t*9+i)>0?0:1])px(g,x+dx*.5,y+dy*.5,'#2a1233')}g.globalAlpha=1}
+ for(let i=0;i<6;i++){const x=x0-i*7+(i%2)*3,y=y0+(i%2?3:0)+i*.8+Math.sin(t*1.5+i)*1.5;g.globalAlpha=.75;for(const[dx,dy]of VU[Math.sin(t*9+i)>0?0:1])px(g,x+dx*.5,y+dy*.5,'#2a1233');hat(g,x-1,y-1)}g.globalAlpha=1}
 function blit(d,t,oy){d.drawImage(BUF,0,0,W,HZ-12,0,oy,W,HZ-12);for(let y=HZ-12;y<HZ+10;y++)d.drawImage(BUF,0,y,W,1,Math.round(Math.sin(t*3+y*.9)*(1-Math.abs(y-HZ)/14)*1.3),y+oy,W,1);d.drawImage(BUF,0,HZ+10,W,H-HZ-10,0,HZ+10+oy,W,H-HZ-10)}
 function init(){
  SKY=mkSky();{const m=mkMid();MIDB=m.back;MIDF=m;}CROW=crow();BUF=mk(W,H);bg=BUF.getContext('2d');
@@ -237,7 +239,7 @@ function compose(t){
  if(MOONP>0&&NIGHT>0){const e=1-Math.pow(1-MOONP,2);g.globalAlpha=Math.min(1,MOONP*2.5);const mx=372+(PH-.5)*120,my=72+30*Math.pow(Math.abs(2*PH-1),2);g.drawImage(MOONC,mx-MR-MG,HZ+30+(my-HZ-30)*e-MR-MG);g.globalAlpha=1}
  shoot(g,t);
  for(const c of CL){const cx=Math.floor((c.x+t*c.v)%(W+300))-150;if(NIGHT<1)g.drawImage(c.s,cx,c.y);if(NIGHT>0){g.globalAlpha=NIGHT;g.drawImage(c.n,cx,c.y);g.globalAlpha=1}}
- [0,1].forEach(k=>{const a=t*.25+k*2.6,x=170+Math.cos(a)*70,y=62+k*14+Math.sin(a)*13;for(const[dx,dy]of VU[Math.sin(t*5+k)>0?0:1])px(g,x+dx,y+dy,'#1a0b24');px(g,x,y+1,'#1a0b24')});
+ [0,1].forEach(k=>{const a=t*.25+k*2.6,x=170+Math.cos(a)*70,y=62+k*14+Math.sin(a)*13;for(const[dx,dy]of VU[Math.sin(t*5+k)>0?0:1])px(g,x+dx,y+dy,'#1a0b24');px(g,x,y+1,'#1a0b24');hat(g,x-1,y-1)});
  {const a=(.05+.035*Math.sin(t*.9))*(1-NIGHT),r=SUN.r+8;for(let dy=-r;dy<=0;dy++){const w=Math.sqrt(r*r-dy*dy);rc(g,SUN.x-w,SUN.y+dy+SUNP*58,w*2,1,`rgba(255,210,110,${a})`)}}
  flock(g,t);g.drawImage(MIDB,0,0);train(g,t);g.drawImage(MIDF,0,0);crows(g,t);doors(g,t);lanterns(g,t);notes(g,t);
  if(t>nx){sm.push({x:124,y:85,a:0});nx=t+.22}

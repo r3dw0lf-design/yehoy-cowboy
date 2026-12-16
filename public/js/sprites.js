@@ -527,6 +527,15 @@ function olive(p, h, sp) {
   for (const [dx, dy, c] of [[0, 0, "#4f7a2c"], [1, 1, "#4f7a2c"], [2, 2, "#6aa03a"], [-1, 1, "#6aa03a"], [1, 0, "#8cc455"]]) p.dot(c, x + dx, y + dy);
 }
 
+// Christmas cap: red cone flopping backwards, white brim and pom-pom
+function santaHat(p, { hx, hy }, hr) {
+  const y = hy - hr * 0.7, h = Math.max(5, hr * 1.8), tx = hx - hr - 3, ty = y - h * 0.6;
+  p.poly([[hx - hr, y], [hx - hr * 0.7, y - h * 0.75], [hx - hr * 0.1, y - h], [tx, ty], [hx - hr * 0.2, y - h * 0.5], [hx + hr, y]], (a, b, t) => (t < 0.6 ? "#f0362e" : "#b3161c"));
+  p.poly([[hx - hr, y], [hx - hr * 0.5, y - h * 0.8], [hx + hr, y]], () => "#e8272a");
+  p.ell(hx, y, hr * 1.15, Math.max(0.9, hr * 0.25), () => "#ffffff");
+  p.ell(tx, ty + 0.5, 1.4, 1.4, () => "#ffffff");
+}
+
 // ---------------------------------------------------------------- one full bird frame
 function drawBird(sp, flap) {
   const p = makePainter();
@@ -540,6 +549,7 @@ function drawBird(sp, flap) {
   if (sp.look.owlFace) owlFace(p, h, sp.look.blink);
   if (sp.look.olive) olive(p, h, sp);
   wing(p, sp, S, flap, 0);
+  santaHat(p, h, sp.hr);
   const out = p.finish();
   return { px: out, hx: h.hx, hy: h.hy };
 }
