@@ -50,7 +50,7 @@ let birdSeq = 0;
 function makeBird(rng, level, spawnT) {
   const type = pickType(rng, level);
   const spec = BIRD_TYPES[type];
-  const { w, h, hx, hy, hw, hh } = spriteSize(type);
+  const { w, h, hx, hy, hw, hh, head } = spriteSize(type);
   const lerp = (r) => r[0] + (r[1] - r[0]) * rng();
   const speed = lerp(spec.speed) * Math.min(2.2, 1 + 0.07 * (level - 1));
   const amp = lerp(spec.amp);
@@ -71,6 +71,7 @@ function makeBird(rng, level, spawnT) {
     w,
     h,
     hx, hy, hw, hh, // hit box inside the sprite (unflipped)
+    head,
     flashUntil: 0,
     wanted: !spec.friendly && !spec.boss && rng() < 0.09, // WANTED bird: x3 points
     eggAt: !spec.friendly && !spec.rare && !spec.boss && rng() < 0.22 ? 1.2 + rng() * 2 : -1, // drops a golden egg
@@ -98,6 +99,7 @@ export function birdPos(b, t) {
     y: b.baseY + b.amp * Math.sin(a * b.freq * 2 + b.phase),
   };
 }
+const BULLET_SPEED = 900, BULLET_GRAVITY = 300; // px/s, px/s^2
 const birdGone = (b, t) => (t - b.spawnT) * b.speed > W + b.w * 2 + 4;
 
 export class Game {
@@ -127,6 +129,7 @@ export class Game {
     this.eye = 0; // Dead Eye meter 0..100 (single player)
     this.eyeOn = 0; // seconds of slow-mo left
     this.particles = [];
+    this.bullets = [];
     this.popups = [];
     this.cooldown = 0;
     this.recoil = 0;
@@ -282,6 +285,7 @@ export class Game {
       if (this.mode === "single" && this.endAt && t >= this.endAt) this.finish();
       if (this.mode === "duel" && t >= this.o.duration) this.finish();
     }
+    if (!this.over && t >= 0) this.flyBullets(dt, t);
     this.birds = this.birds.filter((b) => !birdGone(b, t));
 
     for (const f of this.falling) {
@@ -328,32 +332,71 @@ export class Game {
     this.shots++;
     this.shake = gs.multi ? 1.8 : gs.dmg > 1 ? 1.5 : 1;
     this.muzzleEffects();
-    if (this.gun.skin === "xmas") this.xmasShot(px, py);
 
-    const egg = this.hitEgg(px, py, gs.pad + (this.eyeOn > 0 ? 3 : 0));
-    if (egg) { this.collectEgg(egg); return; }
+    // bullet leaves the barrel; gravity is "zeroed" so it crosses your crosshair, then drops
+    const dx = px - W / 2, dy = py - (H + 4), far = Math.hypot(dx, dy) || 1, ux = dx / far, uy = dy / far;
+    const out = Math.max(0, Math.min(GUN_ART[this.gun.id].muzzle, far - 4));
+    const x = W / 2 + ux * out, y = H + 4 + uy * out, time = (far - out) / BULLET_SPEED;
+    this.bullets.push({ x, y, vx: ux * BULLET_SPEED, vy: uy * BULLET_SPEED - (BULLET_GRAVITY * time) / 2, seen: new Set(), trail: [{ x, y }] });
+  }
 
-    // which birds did the shot hit? (shotguns hit everything in range, others the topmost bird)
-    const pad = gs.pad + (this.eyeOn > 0 ? 3 : 0);
-    const targets = [];
-    for (let i = this.birds.length - 1; i >= 0; i--) {
-      const b = this.birds[i];
-      const p = birdPos(b, t);
-      const bx = p.x + (b.dir > 0 ? b.hx : b.w - b.hx - b.hw), by = p.y + b.hy; // sprite is mirrored when flying left
-      if (px >= bx - pad && px <= bx + b.hw + pad && py >= by - pad && py <= by + b.hh + pad) {
-        targets.push({ b, p });
-        if (!gs.multi) break;
+  // move bullets in small steps so a fast bullet can't skip over a bird
+  flyBullets(dt, t) {
+    const gs = this.gs, pad = gs.pad + (this.eyeOn > 0 ? 3 : 0);
+    this.bullets = this.bullets.filter((q) => {
+      const steps = Math.ceil((Math.hypot(q.vx, q.vy) * dt) / 2) || 1, h = dt / steps;
+      for (let n = 0; n < steps; n++) {
+        q.vy += BULLET_GRAVITY * h; q.x += q.vx * h; q.y += q.vy * h;
+        q.trail.push({ x: q.x, y: q.y });
+        if (q.trail.length > 24) q.trail.shift();
+        const egg = this.hitEgg(q.x, q.y, pad);
+        if (egg) { this.collectEgg(egg); this.impact(q.x, q.y); if (!gs.multi) return false; q.scored = true; }
+        const targets = [];
+        for (let i = this.birds.length - 1; i >= 0; i--) {
+          const b = this.birds[i];
+          if (q.seen.has(b.id)) continue;
+          const p = birdPos(b, t);
+          const bx = p.x + (b.dir > 0 ? b.hx : b.w - b.hx - b.hw), by = p.y + b.hy; // sprite is mirrored when flying left
+          if (q.x < bx - pad || q.x > bx + b.hw + pad || q.y < by - pad || q.y > by + b.hh + pad) continue;
+          // headshot: the bullet's line of flight passes through the head
+          const hx = p.x + (b.dir > 0 ? b.head.x : b.w - b.head.x), hy = p.y + b.head.y;
+          const head = Math.abs((hx - q.x) * q.vy - (hy - q.y) * q.vx) / Math.hypot(q.vx, q.vy) <= b.head.r;
+          q.seen.add(b.id);
+          targets.push({ b, p, head });
+          if (!gs.multi) break;
+        }
+        if (targets.length) {
+          this.impact(q.x, q.y);
+          this.strike(targets, q, t);
+          if (!gs.multi) return false;
+        }
+        if (q.x < -10 || q.x > W + 10 || q.y < -10 || q.y > H) {
+          if (!q.scored) this.streak = 0;
+          return false;
+        }
+      }
+      return true;
+    });
+    // out of bullets only once the last one has landed (it may still earn a refill)
+    if (this.ammo <= 0 && !this.bullets.length) {
+      if (this.mode === "single") {
+        if (!this.endAt) this.endAt = t + 0.9;
+      } else if (!this.reloadUntil) {
+        this.reloadUntil = t + DUEL_RELOAD_TIME;
+        this.o.onBanner && this.o.onBanner("RELOADING", "OUT OF AMMO", "reload");
       }
     }
-    if (gs.multi) this.burst(px, py, "#ffe9a0", 12, true);
+  }
 
+  strike(targets, q, t) {
+    const gs = this.gs, px = q.x, py = q.y;
     let refilled = false;
     if (targets.length) {
       const onlyDove = targets.every(({ b }) => BIRD_TYPES[b.type].friendly);
-      if (!onlyDove) { this.hits++; this.streak++; }
+      if (!onlyDove) { if (!q.scored) { this.hits++; this.streak++; } q.scored = true; }
       this.bestStreak = Math.max(this.bestStreak, this.streak);
       const combo = comboMult(this.streak);
-      for (const { b, p } of targets) {
+      for (const { b, p, head } of targets) {
         const spec = BIRD_TYPES[b.type];
         if (spec.friendly) { // oops: that was the Sheriff's Dove
           this.score = Math.max(0, this.score + spec.points);
@@ -367,7 +410,8 @@ export class Game {
           this.o.onBanner && this.o.onBanner("OH NO!", "THAT WAS THE SHERIFF'S DOVE", "reload");
           continue;
         }
-        b.hp -= gs.dmg;
+        b.hp -= gs.dmg * (head ? 2 : 1);
+        if (head) this.popups.push({ text: "HEADSHOT!", x: p.x + b.w / 2 - textWidth("HEADSHOT!") / 2, y: p.y - 13, life: 1.0, color: "#ff5a4a" });
         if (b.hp > 0) {
           b.flashUntil = performance.now() + 120;
           sfx.hit();
@@ -376,7 +420,7 @@ export class Game {
         }
         this.kills++;
         const lvl = this.mode === "single" ? this.currentLevel : this.level;
-        const pts = Math.round(spec.points * pointsMult(lvl) * combo * gs.scoreMult * (b.wanted ? 3 : 1));
+        const pts = Math.round(spec.points * pointsMult(lvl) * combo * gs.scoreMult * (b.wanted ? 3 : 1) * (head ? 1.5 : 1));
         this.score += pts;
         this.birds = this.birds.filter((x) => x !== b);
         this.falling.push({ type: b.type, x: p.x, y: p.y, vx: b.dir * 14, vy: -30, dir: b.dir, spin: 0, w: b.w, h: b.h });
@@ -418,18 +462,6 @@ export class Game {
       }
       const callout = { 3: ["NICE SHOT!", "3 IN A ROW"], 6: ["SHARPSHOOTER!", "6 IN A ROW"], 10: ["DEAD EYE!", "10 IN A ROW"], 15: ["LEGENDARY!", "15 IN A ROW"], 20: ["GUNSLINGER!", "20 IN A ROW"] }[this.streak];
       if (callout && this.o.onBanner) this.o.onBanner(callout[0], callout[1], "combo");
-    } else {
-      this.streak = 0;
-      this.burst(px, py, "#f0c080", 3, true);
-    }
-
-    if (this.ammo <= 0 && !refilled) {
-      if (this.mode === "single") {
-        this.endAt = t + 0.9;
-      } else {
-        this.reloadUntil = t + DUEL_RELOAD_TIME;
-        this.o.onBanner && this.o.onBanner("RELOADING", "OUT OF AMMO", "reload");
-      }
     }
   }
 
@@ -552,13 +584,30 @@ export class Game {
   }
 
   // Christmas skins: glowing tracer, shockwave ring, star and snow burst where you aim
-  xmasShot(x, y) {
-    const C = skinOf(this.gun.id, "xmas").shot, a = this.rifleAngle(), mz = GUN_ART[this.gun.id].muzzle;
-    (this.xshots = this.xshots || []).push({ x, y, x0: W / 2 + Math.cos(a) * mz, y0: H + 4 + Math.sin(a) * mz, t0: this.animT, C, big: this.gs.multi ? 2 : this.gs.dmg > 1 ? 1.5 : 1 });
+  impact(x, y) {
+    if (this.gun.skin !== "xmas") return;
+    const C = skinOf(this.gun.id, "xmas").shot;
+    (this.xshots = this.xshots || []).push({ x, y, t0: this.animT, C, big: this.gs.multi ? 2 : this.gs.dmg > 1 ? 1.5 : 1 });
     for (let i = 0; i < 22; i++) {
-      const d = (i / 22) * Math.PI * 2, s = 18 + Math.random() * 40;
-      this.particles.push({ x, y, vx: Math.cos(d) * s, vy: Math.sin(d) * s - 10, g: 45, life: 0.4 + Math.random() * 0.6, color: C[i % 3], size: i % 5 ? 1 : 2 });
+      const d = (i / 22) * Math.PI * 2, v = 18 + Math.random() * 40;
+      this.particles.push({ x, y, vx: Math.cos(d) * v, vy: Math.sin(d) * v - 10, g: 45, life: 0.4 + Math.random() * 0.6, color: C[i % 3], size: i % 5 ? 1 : 2 });
     }
+  }
+
+  drawBullets(ctx) {
+    const C = this.gun.skin === "xmas" ? skinOf(this.gun.id, "xmas").shot : ["#ffb347"];
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const q of this.bullets) {
+      const n = q.trail.length;
+      for (let i = 1; i < n; i++) {
+        ctx.globalAlpha = i / n; ctx.strokeStyle = C[0]; ctx.lineWidth = this.gs.multi ? 2.5 : 1.2;
+        ctx.beginPath(); ctx.moveTo(q.trail[i - 1].x, q.trail[i - 1].y); ctx.lineTo(q.trail[i].x, q.trail[i].y); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.fillStyle = "#fff4c2";
+      ctx.fillRect(q.x - 1, q.y - 1, 2, 2);
+    }
+    ctx.restore();
   }
 
   drawXmasShots(ctx) {
@@ -568,12 +617,6 @@ export class Game {
     for (const s of this.xshots) {
       const k = (this.animT - s.t0) / 0.4, fade = Math.max(0, 1 - k);
       ctx.shadowColor = s.C[0]; ctx.shadowBlur = 8 * 3.2;
-      if (k < 0.45) {
-        for (const [c, w] of [[s.C[0], 3], ["#ffffff", 1]]) {
-          ctx.globalAlpha = 1 - k / 0.45; ctx.strokeStyle = c; ctx.lineWidth = w * s.big;
-          ctx.beginPath(); ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x, s.y); ctx.stroke();
-        }
-      }
       ctx.globalAlpha = fade; ctx.strokeStyle = s.C[2]; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(s.x, s.y, (4 + k * 16) * s.big, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = s.C[1]; ctx.lineWidth = 1; ctx.beginPath();
@@ -724,6 +767,7 @@ export class Game {
 
     this.drawFx(ctx);
     this.drawEyeFx(ctx);
+    this.drawBullets(ctx);
     this.drawXmasShots(ctx);
     this.drawRifle(ctx);
     ctx.restore();

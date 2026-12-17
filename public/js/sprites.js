@@ -590,7 +590,8 @@ function built(typeName) {
   const cl = (v, m) => Math.max(0, Math.min(m, v));
   const hx = cl(Math.floor(bx0 + OX - x0), w - 1), hy = cl(Math.floor(by0 + OY - y0), h - 1);
   const hw = cl(Math.ceil(bx1 + OX - x0) - hx, w - hx), hh = cl(Math.ceil(by1 + OY - y0) - hy, h - hy);
-  return (store[typeName] = { w, h, frames, hit: { x: hx, y: hy, w: hw, h: hh } });
+  const head = { x: raw[0].hx + OX - x0, y: raw[0].hy + OY - y0, r: sp.hr + 1 };
+  return (store[typeName] = { w, h, frames, hit: { x: hx, y: hy, w: hw, h: hh }, head });
 }
 
 export function buildGrid(typeName, frame) {
@@ -629,7 +630,7 @@ export function getSprite(typeName, frame, white = false, shine = -1) {
 // size of the sprite + the (unflipped) box that counts as "hit"
 export function spriteSize(typeName) {
   const b = built(typeName);
-  return { w: b.w, h: b.h, hx: b.hit.x, hy: b.hit.y, hw: b.hit.w, hh: b.hit.h };
+  return { w: b.w, h: b.h, hx: b.hit.x, hy: b.hit.y, hw: b.hit.w, hh: b.hit.h, head: b.head };
 }
 
 // ---- tiny 3x5 pixel font for score popups drawn on the game canvas ----
@@ -638,6 +639,7 @@ const FONT = {
   "4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001001001001",
   "8": "111101111101111", "9": "111101111001111", "+": "000010111010000", "x": "000101010101000",
   A: "010101111101101", L: "100100100100111", O: "111101101101111", N: "111101101101101", S: "111100111001111",
+  H: "101101111101101", T: "111010010010010",
   E: "111100111100111", D: "110101101101110", "!": "010010010000010", "-": "000000111000000",
   P: "111101111100100", C: "111100100100111",
 };
