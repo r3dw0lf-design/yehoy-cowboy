@@ -667,14 +667,50 @@ export function textWidth(text) {
 const PROPS = {
   egg: { pal: { o: INK, h: "#fff2c8", s: "#ffffff", l: "#f9dc7e", g: "#e2a21d", d: "#a8680c" }, rows: [
     "...ooo...", "..ohlgo..", ".ohsllgdo", "ohsllggdo", "ohllgggdo", "ozlzgzgzo", "olzgzgzdo", "oggggdddo", ".oggdddo.", "..odddo..", "...ooo..."] },
-  poster: { pal: { o: INK, p: "#f2deb0", q: "#c9a870", r: "#b3261e", k: "#2a1608", y: "#e2a21d", w: "#fff2d6" }, rows: [
-    "......y......", ".ooooooooooo.", ".orrrrrrrrro.", ".orwrwrwrwro.", ".orrrrrrrrro.", ".oppppppppqo.", ".oppkkkkkppo.",
-    ".opkkkkkkkpo.", ".oppqqqqqppo.", ".oppkqqqkppo.", ".oppqqqqqppo.", ".oppqkkkqppo.", ".opyyyyyyypo.", ".opppppppqqo.", "..oppo.oppo..", "...o....o...."] },
   star: { pal: { y: "#ffd23a", l: "#fff2c8" }, rows: [
     "...y...", "..yly..", "yyyyyyy", ".yylyy.", "..yyy..", ".yy.yy.", ".y...y."] },
 };
+// WANTED poster, painted at 4x so its lettering stays crisp; draw it at POSTER_W x POSTER_H
+export const POSTER_W = 24, POSTER_H = 29;
+function paintPoster() {
+  const c = document.createElement("canvas");
+  c.width = POSTER_W * 4; c.height = POSTER_H * 4;
+  const g = c.getContext("2d");
+  const shape = (pts, fill) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = fill; g.fill(); };
+  const paper = g.createLinearGradient(0, 0, 96, 116);
+  paper.addColorStop(0, "#fbeec4"); paper.addColorStop(0.6, "#ecd394"); paper.addColorStop(1, "#c99f5c");
+  // torn parchment with a dark edge
+  const edge = [[4, 5], [28, 2], [50, 5], [72, 2], [92, 4], [90, 30], [93, 56], [90, 84], [93, 111], [74, 108], [62, 113], [46, 109], [28, 113], [14, 108], [3, 111], [6, 82], [2, 54], [6, 28]];
+  shape(edge, paper);
+  g.lineWidth = 4; g.lineJoin = "round"; g.strokeStyle = "#2a1408"; g.stroke();
+  g.lineWidth = 1.5; g.strokeStyle = "#8a5a2a"; g.strokeRect(10, 10, 76, 96);
+  g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#3a1a08";
+  g.font = "900 21px Georgia, serif";
+  g.fillText("WANTED", 48, 22, 72);
+  // mugshot: bird bandit with a mask and a cowboy hat
+  g.fillStyle = "#7a4a24"; g.fillRect(19, 34, 58, 46);
+  g.fillStyle = "#e8cc8c"; g.fillRect(22, 37, 52, 40);
+  g.save(); g.beginPath(); g.rect(22, 37, 52, 40); g.clip();
+  const oval = (x, y, rx, ry, fill) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
+  oval(46, 80, 21, 15, "#3a2414"); oval(46, 62, 14, 14, "#5a3a20");
+  g.fillStyle = "#170b04"; g.fillRect(32, 56, 29, 8); // mask
+  oval(41, 60, 3, 2.5, "#fff"); oval(52, 60, 3, 2.5, "#fff"); oval(42, 60, 1.5, 1.5, "#000"); oval(53, 60, 1.5, 1.5, "#000");
+  shape([[55, 63], [70, 67], [64, 74], [53, 70]], "#f0a822");
+  oval(45, 50, 22, 4.5, "#2a1408"); shape([[34, 50], [37, 39], [46, 43], [54, 39], [57, 50]], "#2a1408");
+  g.fillStyle = "#b3261e"; g.fillRect(35, 46, 21, 3);
+  g.restore();
+  // reward banner
+  shape([[12, 85], [84, 85], [80, 94], [84, 103], [12, 103], [16, 94]], "#b3261e");
+  g.fillStyle = "#fff0b0"; g.font = "900 17px Georgia, serif";
+  g.fillText("\u2605 x3 \u2605", 48, 95, 60);
+  // nail
+  oval(48, 7, 5, 5, "#3a2414"); oval(46.5, 5.5, 2, 2, "#e8d8b0");
+  return c;
+}
+
 const propCache = {};
 export function getProp(name) {
+  if (!propCache[name] && name === "poster") propCache[name] = paintPoster();
   if (!propCache[name]) {
     const { pal, rows } = PROPS[name];
     const c = document.createElement("canvas");

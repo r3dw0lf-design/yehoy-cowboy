@@ -3,7 +3,7 @@
 // exact same birds at the exact same moment (same seed + synced clock).
 import { W, H, HORIZON } from "./scene.js";
 import { drawBackdropGame } from "./backdrop.js";
-import { BIRD_TYPES, FRAMES, getSprite, getProp, spriteSize, drawText, textWidth } from "./sprites.js";
+import { BIRD_TYPES, FRAMES, getSprite, getProp, POSTER_W, POSTER_H, spriteSize, drawText, textWidth } from "./sprites.js";
 import { sfx } from "./sfx.js";
 import { gunStats } from "./guns.js";
 import { drawGun, GUN_ART } from "./guns-art.js";
@@ -497,7 +497,7 @@ export class Game {
       else if (f.kind === "bullet") { ctx.fillStyle = "#150a05"; ctx.fillRect(x - 1, y - 1, 4, 7); ctx.fillStyle = "#e0b040"; ctx.fillRect(x, y + 1, 2, 4); ctx.fillStyle = "#c0764a"; ctx.fillRect(x, y, 2, 1); }
       else if (f.kind === "ring") { const r = f.r0 + (1 - a) * f.r1; for (let i = 0; i < 28; i++) ctx.fillRect(Math.round(x + Math.cos(i / 4.456) * r), Math.round(y + Math.sin(i / 4.456) * r), 1, 1); }
       else if (f.kind === "splat") { ctx.fillStyle = "#ffd23a"; ctx.fillRect(x - 5, y, 11, 2); ctx.fillRect(x - 3, y - 1, 7, 1); ctx.fillStyle = "#fff2c8"; ctx.fillRect(x - 2, y, 2, 1); }
-      else if (f.kind === "poster") { const po = getProp("poster"); ctx.save(); ctx.translate(x + 6, y + 8); ctx.rotate(f.life * 7); ctx.drawImage(po, -6, -8); ctx.restore(); }
+      else if (f.kind === "poster") { const po = getProp("poster"); ctx.save(); ctx.translate(x + 6, y + 8); ctx.rotate(f.life * 7); ctx.drawImage(po, -9, -11, 18, 22); ctx.restore(); }
     }
     ctx.globalAlpha = 1;
   }
@@ -729,14 +729,18 @@ export class Game {
         ctx.drawImage(getProp("star"), sx, sy);
         if ((this.animT * 0.5 + b.id * 0.31) % 1 < 0.1) { ctx.fillStyle = "#fff"; ctx.fillRect(sx + 1, sy + 3, 5, 1); ctx.fillRect(sx + 3, sy + 1, 1, 5); }
       }
-      if (b.wanted) { // WANTED poster: swings on a string, pulses red, glitters
-        const po = getProp("poster"), pw = po.width, ph = po.height, at = this.animT, sw = Math.sin(at * 2.6 + b.id) * 2.4;
-        const ox = x + Math.round(b.w / 2) - Math.floor(pw / 2), oy = y - ph - 3 + Math.round(Math.sin(at * 3 + b.id));
-        ctx.globalAlpha = 0.1 + 0.08 * Math.sin(at * 5); ctx.fillStyle = "#ff4a3a"; ctx.fillRect(ox - 2, oy - 1, pw + 4, ph + 2); ctx.globalAlpha = 1;
-        ctx.fillStyle = "#d8c08c"; ctx.fillRect(x + Math.round(b.w / 2), oy + ph - 1, 1, Math.max(1, y - oy - ph + 4));
-        for (let r = 0; r < ph; r++) ctx.drawImage(po, 0, r, pw, 1, ox + Math.round(sw * (r / ph)), oy + r, pw, 1);
-        const oa = at * 4 + b.id; ctx.fillStyle = "#ffe27a";
-        ctx.fillRect(Math.round(ox + pw / 2 + Math.cos(oa) * (pw / 2 + 3)), Math.round(oy + ph / 2 + Math.sin(oa) * (ph / 2 + 2)), 1, 1);
+      if (b.wanted) { // WANTED poster: sways above the bounty bird on a short rope
+        const po = getProp("poster"), at = this.animT;
+        const cx = x + b.w / 2 + Math.sin(at * 2.6 + b.id) * 1.2, top = Math.max(1, y - POSTER_H - 5 + Math.sin(at * 3 + b.id));
+        ctx.save();
+        ctx.strokeStyle = "#c9a870"; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.moveTo(cx, top + POSTER_H - 1); ctx.lineTo(x + b.w / 2, y + 4); ctx.stroke();
+        ctx.translate(cx, top);
+        ctx.rotate(Math.sin(at * 2.6 + b.id) * 0.07);
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+        ctx.shadowColor = "#ffb02e"; ctx.shadowBlur = (7 + 3 * Math.sin(at * 5)) * 3.2; // gold bounty glow
+        ctx.drawImage(po, -POSTER_W / 2, 0, POSTER_W, POSTER_H);
+        ctx.restore();
       }
     }
 
