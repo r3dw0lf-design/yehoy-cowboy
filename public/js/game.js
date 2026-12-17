@@ -7,6 +7,7 @@ import { BIRD_TYPES, FRAMES, getSprite, getProp, spriteSize, drawText, textWidth
 import { sfx } from "./sfx.js";
 import { gunStats } from "./guns.js";
 import { drawGun, GUN_ART } from "./guns-art.js";
+import { skinOf } from "./guns.js";
 
 export function mulberry32(a) {
   a = a >>> 0;
@@ -325,6 +326,7 @@ export class Game {
     this.shots++;
     this.shake = gs.multi ? 1.8 : gs.dmg > 1 ? 1.5 : 1;
     this.muzzleEffects();
+    if (this.gun.skin === "xmas") this.xmasShot(px, py);
 
     const egg = this.hitEgg(px, py, gs.pad + (this.eyeOn > 0 ? 3 : 0));
     if (egg) { this.collectEgg(egg); return; }
@@ -547,6 +549,41 @@ export class Game {
     return Math.max(-Math.PI + 0.25, Math.min(-0.25, a));
   }
 
+  // Christmas skins: glowing tracer, shockwave ring, star and snow burst where you aim
+  xmasShot(x, y) {
+    const C = skinOf(this.gun.id, "xmas").shot, a = this.rifleAngle(), mz = GUN_ART[this.gun.id].muzzle;
+    (this.xshots = this.xshots || []).push({ x, y, x0: W / 2 + Math.cos(a) * mz, y0: H + 4 + Math.sin(a) * mz, t0: this.animT, C, big: this.gs.multi ? 2 : this.gs.dmg > 1 ? 1.5 : 1 });
+    for (let i = 0; i < 22; i++) {
+      const d = (i / 22) * Math.PI * 2, s = 18 + Math.random() * 40;
+      this.particles.push({ x, y, vx: Math.cos(d) * s, vy: Math.sin(d) * s - 10, g: 45, life: 0.4 + Math.random() * 0.6, color: C[i % 3], size: i % 5 ? 1 : 2 });
+    }
+  }
+
+  drawXmasShots(ctx) {
+    this.xshots = (this.xshots || []).filter((s) => this.animT - s.t0 < 0.4);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const s of this.xshots) {
+      const k = (this.animT - s.t0) / 0.4, fade = Math.max(0, 1 - k);
+      ctx.shadowColor = s.C[0]; ctx.shadowBlur = 8;
+      if (k < 0.45) {
+        for (const [c, w] of [[s.C[0], 3], ["#ffffff", 1]]) {
+          ctx.globalAlpha = 1 - k / 0.45; ctx.strokeStyle = c; ctx.lineWidth = w * s.big;
+          ctx.beginPath(); ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x, s.y); ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = fade; ctx.strokeStyle = s.C[2]; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(s.x, s.y, (4 + k * 16) * s.big, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = s.C[1]; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i = 0; i < 6; i++) { // spinning snowflake
+        const d = (i * Math.PI) / 3 + k * 2, r = (6 + k * 6) * s.big;
+        ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.cos(d) * r, s.y + Math.sin(d) * r);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   muzzleEffects() {
     const a = this.rifleAngle();
     const mz = GUN_ART[this.gun.id].muzzle;
@@ -684,6 +721,7 @@ export class Game {
 
     this.drawFx(ctx);
     this.drawEyeFx(ctx);
+    this.drawXmasShots(ctx);
     this.drawRifle(ctx);
     ctx.restore();
     this.drawCrosshair(ctx);

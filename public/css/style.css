@@ -336,3 +336,6 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }      /* the scrollbar nev
 #loader.failed .wire { animation: none; }
 @keyframes loader-in { from { opacity: 0; } }
 @keyframes wire { 50% { opacity: .2; } }
+
+.chip.xmas { border-color: #ff4a4a; box-shadow: 0 0 6px #ff4a4a, inset 0 0 6px #2a9a4a; animation: xmas-glow 1.6s ease-in-out infinite; }
+@keyframes xmas-glow { 50% { box-shadow: 0 0 12px #48ff8a, inset 0 0 6px #e8332b; border-color: #48ff8a; } }

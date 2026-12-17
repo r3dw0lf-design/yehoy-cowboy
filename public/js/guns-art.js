@@ -3,7 +3,7 @@
 // grained wood, brass, engraving, screws), outlined, then cached as a canvas.
 // Guns point RIGHT (+x) from the origin so the game can rotate them to follow the
 // crosshair. Skins just swap the palette; every shade is derived from it.
-import { SKINS } from "./guns.js";
+import { skinOf } from "./guns.js";
 
 const INK = "#150a05";
 
@@ -480,15 +480,39 @@ const DESIGNS = {
 };
 
 // ---------------------------------------------------------------- build + cache
+// Christmas trim painted over the finished gun: candy stripes, snow, fairy lights, holly
+function decorate(px, p, P) {
+  const at = (x, y) => (x < 0 || y < 0 || x >= GW || y >= GH ? null : px[y * GW + x]);
+  const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < GW && y < GH) px[y * GW + x] = c; };
+  const solid = (x, y) => at(x, y) && at(x, y) !== INK;
+  const wood = [p.ws, p.wh, p.wm, p.wd, p.wk];
+  for (let y = 0; y < GH; y++)
+    for (let x = 0; x < GW; x++) if (P.stripe && wood.includes(at(x, y)) && (x + y) % 7 < 2) set(x, y, mix(at(x, y), P.stripe, 0.85));
+  const BULB = ["#ff4438", "#ffd23e", "#48e06a", "#4ab4ff"];
+  for (let x = 0; x < GW; x++) {
+    let top = -1, bot = -1;
+    for (let y = 0; y < GH; y++) if (solid(x, y)) { if (top < 0) top = y; bot = y; }
+    if (top < 0) continue;
+    set(x, top, "#ffffff");
+    if ((x * 7) % 11 < 4 && solid(x, top + 1)) set(x, top + 1, "#cfe0ff"); // snow drips
+    if (x % 6 === 0) { const c = BULB[(x / 6) % 4]; set(x, bot, c); set(x, bot + 1, c); set(x, bot - 1, "#0c3326"); }
+  }
+  const hx = 1 - GX, hy = -3 - GY; // holly sprig above the grip
+  for (const [dx, dy] of [[-4, 0], [-3, -1], [-3, 0], [-2, 0], [-2, 1], [2, 0], [3, -1], [3, 0], [4, 0], [2, 1]]) set(hx + dx, hy + dy, "#2a9a4a");
+  for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [-1, 1], [0, -1]]) set(hx + dx, hy + dy, "#ff2a2a");
+  set(hx, hy - 1, "#ffb0b0");
+}
+
 const gridCache = {};
 export function buildGunGrid(id, skinId) {
   const key = id + ":" + skinId;
   if (gridCache[key]) return gridCache[key];
-  const P = SKINS[skinId] || SKINS.classic;
+  const P = skinOf(id, skinId);
   const p = palette(P);
   const g = makeBuilder(p);
   (DESIGNS[id] || DESIGNS.rifle)(g, p, ramps(p));
   const px = g.finish();
+  if (skinId === "xmas") decorate(px, p, P);
   // tight bounding box (used to centre previews)
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (px[y * GW + x]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -514,14 +538,14 @@ function gunCanvas(id, skinId, S) {
 }
 
 // muzzle flash: a jagged tongue of fire (white core -> yellow -> orange -> red)
-function drawFlash(ctx, m) {
+function drawFlash(ctx, m, C = ["#ffffff", "#fff7c2", "#ffb347", "#ff6a2a"]) {
   const R = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
   for (let dy = -6; dy <= 6; dy++) {
     const a = Math.abs(dy);
     const len = Math.round(15 * Math.pow(1 - a / 7, 1.2)) - (a % 2 ? 2 : 0);
     for (let dx = -2; dx <= len; dx++) {
       const t = (dx + 2) / (len + 2);
-      R(t < 0.2 ? "#ffffff" : t < 0.42 ? "#fff7c2" : t < 0.7 ? "#ffb347" : "#ff6a2a", m + dx, dy, 1, 1);
+      R(t < 0.2 ? C[0] : t < 0.42 ? C[1] : t < 0.7 ? C[2] : C[3], m + dx, dy, 1, 1);
     }
   }
   R("#ff4a1c", m + 12, -1, 2, 2);
@@ -530,16 +554,26 @@ function drawFlash(ctx, m) {
 }
 
 export function drawGun(ctx, id, skinId, opts = {}) {
-  const P = SKINS[skinId] || SKINS.classic;
+  const P = skinOf(id, skinId), xmas = skinId === "xmas", now = performance.now() / 1000;
   const S = 3; // sprites are cached at 3x and drawn back down, so rotated guns stay smooth
   ctx.save();
-  if (P.glow) { ctx.shadowColor = P.glow; ctx.shadowBlur = 6; }
+  if (P.glow) { ctx.shadowColor = P.glow; ctx.shadowBlur = xmas ? 11 + 6 * Math.sin(now * 4) : 6; }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.scale(1 / S, 1 / S);
   ctx.drawImage(gunCanvas(id, skinId, S), GX * S, GY * S);
+  if (xmas) ctx.drawImage(gunCanvas(id, skinId, S), GX * S, GY * S); // second pass makes the glow stronger
   ctx.restore();
-  if (opts.flash) drawFlash(ctx, GUN_ART[id].muzzle);
+  if (xmas) {
+    const { x0, x1 } = GUN_ART[id];
+    for (let i = 0; i < 5; i++) { // twinkles travelling along the gun
+      const ph = (now * 0.9 + i * 0.23) % 1, k = Math.sin(ph * Math.PI), x = Math.round(x0 + ((i * 0.618 + Math.floor(now * 0.9 + i * 0.23) * 0.37) % 1) * (x1 - x0)), y = -5 + (i % 3) * 4;
+      ctx.fillStyle = P.shot[i % 3];
+      ctx.fillRect(x - Math.round(k * 2), y, Math.round(k * 4) + 1, 1); ctx.fillRect(x, y - Math.round(k * 2), 1, Math.round(k * 4) + 1);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  if (opts.flash) drawFlash(ctx, GUN_ART[id].muzzle, xmas ? ["#ffffff", P.shot[1], P.shot[0], P.shot[2]] : undefined);
 }
 
 // Picture of a gun for the shop / armory cards. The canvas is sized to the pixels it is
@@ -559,5 +593,7 @@ export function previewGun(canvas, id, skinId) {
   const g = buildGunGrid(id, skinId), b = g.bbox;
   const cx = (b.x0 + b.x1 + 1) / 2, cy = (b.y0 + b.y1 + 1) / 2;
   const spr = gunCanvas(id, skinId, S), k = f / S;
+  const P = skinOf(id, skinId);
+  ctx.shadowColor = P.glow || "transparent"; ctx.shadowBlur = P.glow ? 7 * f : 0;
   ctx.drawImage(spr, Math.round(W / 2 - cx * f + GX * f), Math.round(H / 2 - cy * f + GY * f), Math.round(spr.width * k), Math.round(spr.height * k));
 }

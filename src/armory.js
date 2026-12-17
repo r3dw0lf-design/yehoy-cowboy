@@ -1,5 +1,5 @@
 import { HttpError, json, readJson } from "./util.js";
-import { GUNS, GUN_ORDER, SKINS, MAX_LEVEL, upgradeCost } from "../public/js/guns.js";
+import { GUNS, GUN_ORDER, SKINS, onSale, MAX_LEVEL, upgradeCost } from "../public/js/guns.js";
 
 async function ensureRifle(env, userId) {
   await env.DB.prepare("INSERT OR IGNORE INTO user_guns(user_id, gun_id) VALUES(?, 'rifle')").bind(userId).run();
@@ -93,6 +93,7 @@ export async function setSkin(env, request, me) {
   if (!row) throw new HttpError(404, "You don't own that gun.");
   const owned = row.skins.split(",");
   if (!owned.includes(skin)) {
+    if (!onSale(skin)) throw new HttpError(409, "That limited skin is no longer for sale.");
     await spend(env, me.id, SKINS[skin].price);
     owned.push(skin);
   }

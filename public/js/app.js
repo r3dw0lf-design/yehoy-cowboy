@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { audio, sfx, playTrack } from "./sfx.js";
 import { Game } from "./game.js";
 import { drawBackdrop } from "./backdrop.js";
-import { GUNS, GUN_ORDER, SKINS, SKIN_ORDER, MAX_LEVEL, gunStats, statBars, upgradeCost, duelCoins } from "./guns.js";
+import { GUNS, GUN_ORDER, SKINS, SKIN_ORDER, skinOf, onSale, MAX_LEVEL, gunStats, statBars, upgradeCost, duelCoins } from "./guns.js";
 import { previewGun } from "./guns-art.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -786,9 +786,9 @@ function renderArmory({ tab = "armory" } = {}) {
           <p class="perk">${esc(def.perk)}</p>
           ${barsHtml(gunStats(g.id, g.level))}
           <span class="lbl">SKINS</span>
-          <div class="chips">${SKIN_ORDER.map((sk) => {
+          <div class="chips">${SKIN_ORDER.filter((sk) => onSale(sk) || g.skins.includes(sk)).map((sk) => {
             const own = g.skins.includes(sk);
-            return `<button class="chip ${g.skin === sk ? "on" : ""}" data-act="skin" data-gun="${g.id}" data-skin="${sk}">${esc(SKINS[sk].name)}${own ? "" : ` &middot; ${SKINS[sk].price}c`}</button>`;
+            return `<button class="chip ${g.skin === sk ? "on" : ""} ${sk === "xmas" ? "xmas" : ""}" data-act="skin" data-gun="${g.id}" data-skin="${sk}">${esc(skinOf(g.id, sk).name)}${SKINS[sk].until ? " &middot; LIMITED TO JAN 6" : ""}${own ? "" : ` &middot; ${SKINS[sk].price}c`}</button>`;
           }).join("")}</div>
           <div class="gc-acts">
             <button class="btn small ${eq ? "" : "green"}" data-act="equip" data-gun="${g.id}" ${eq ? "disabled" : ""}>${eq ? "EQUIPPED" : "EQUIP"}</button>
@@ -875,7 +875,7 @@ function renderArmory({ tab = "armory" } = {}) {
       } else {
         const price = SKINS[skin].price;
         if (A.coins < price) return need(price);
-        if (!confirm(`Buy the ${SKINS[skin].name} skin for ${price} coins?`)) return;
+        if (!confirm(`Buy the ${skinOf(gun, skin).name} skin for ${price} coins?`)) return;
         sfx.ammo();
         commit((a) => {
           const x = a.guns.find((q) => q.id === gun);

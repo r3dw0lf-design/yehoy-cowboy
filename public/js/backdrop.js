@@ -270,11 +270,12 @@ const deerSpr=(f,nose)=>spr(38,36,g=>{const sw=[[-4,4],[-1,1],[3,-3],[1,-1]][f];
 let SANTA,DEER;
 function sleigh(g,t){const W2=g.canvas.width,l=(t+4)%20;if(l>12)return;
  SANTA||(SANTA=santaSpr(),DEER=[0,1].map(n=>[0,1,2,3].map(f=>deerSpr(f,n))));
- const x=Math.round(-140+l*(W2+150)/12),y=Math.round(g.canvas.height*.12+Math.sin(l*1.3)*6),f=Math.floor(t*9)%4;
- for(let i=0;i<26;i++){g.globalAlpha=1-i/26;rc(g,x+4-i*3,y+36+Math.sin(i+t*9)*3,i%4?1:2,i%4?1:2,i%2?'#ffe27a':'#ffffff')}g.globalAlpha=1;
+ // small and faded, so it reads as far-off scenery and not as a target
+ const K=.4,x=0,y=0,f=Math.floor(t*9)%4;g.save();g.translate(Math.round(-140*K+l*(W2+150*K)/12),Math.round(g.canvas.height*.08+Math.sin(l*1.3)*3));g.scale(K,K);g.imageSmoothingEnabled=true;
+ for(let i=0;i<26;i++){g.globalAlpha=1-i/26;rc(g,x+4-i*3,y+36+Math.sin(i+t*9)*3,i%4?1:2,i%4?1:2,i%2?'#ffe27a':'#ffffff')}g.globalAlpha=.75;
  const b=n=>Math.round(Math.sin(t*5+n*2)*2);
  for(let n=0;n<2;n++)ln(g,x+47,y+19+b(0)*0,x+80+n*38,y+18+b(n),'#c9972f');
- put(g,SANTA,x,y);for(let n=0;n<2;n++)put(g,DEER[n][(f+n*2)%4],x+56+n*38,y+3+b(n))}
+ put(g,SANTA,x,y);for(let n=0;n<2;n++)put(g,DEER[n][(f+n*2)%4],x+56+n*38,y+3+b(n));g.restore()}
 const FLK=Array.from({length:230},(_,i)=>({x:hs(i,1)*W,y:hs(i,2)*H,z:i<140?0:i<205?1:2,p:hs(i,3)*6.3}));
 function snowfall(g,t){for(const f of FLK){const x=((f.x-t*(5+f.z*5)+Math.sin(t+f.p)*(3+f.z*2))%W+W)%W,y=(f.y+t*(12+f.z*13))%H,s=f.z==2?2:1;g.globalAlpha=.45+f.z*.25;rc(g,x,y,s,s,'#ffffff');if(f.z==2){rc(g,x-1,y,4,1,'#dfeaff');rc(g,x,y-1,1,4,'#dfeaff')}}g.globalAlpha=1}
 function blit(d,t,oy){d.drawImage(BUF,0,0,W,HZ-12,0,oy,W,HZ-12);for(let y=HZ-12;y<HZ+10;y++)d.drawImage(BUF,0,y,W,1,Math.round(Math.sin(t*3+y*.9)*(1-Math.abs(y-HZ)/14)*1.3),y+oy,W,1);d.drawImage(BUF,0,HZ+10,W,H-HZ-10,0,HZ+10+oy,W,H-HZ-10)}
