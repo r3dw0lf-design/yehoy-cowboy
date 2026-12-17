@@ -198,13 +198,11 @@ function mkMid(){const c=mk(W,H),g=c.getContext('2d');
   wood(p,0,8,46,3,0,3,3);wood(p,0,17,84,3,0,5,3);wood(p,52,9,34,3,0,9,3)});put(g,snow(f,2),146,222)}
  put(g,snow(wagon()),300,198);put(g,snow(cactusBig(),4),387,186);put(g,snow(cactusSm(9)),462,204);
  put(g,snow(rock(18,10,1)),188,246);put(g,snow(rock(24,13,4)),12,243);put(g,rock(12,7,2),300,250);put(g,snow(rock(14,8,5)),492,236);put(g,snow(tree(),2),204,144);put(g,gift(16,13,'#c8302c','#ffd23e'),206,232);put(g,gift(12,10,'#2a8f4e','#ffffff'),224,238);put(g,gift(14,12,'#3a6ad0','#ff5f6a'),262,235);put(g,snow(snowman(),2),280,192);
- drift(g,200,247,82);drift(g,276,246,44);
  return c}
 
 /* ---------- animation ---------- */
 let SKY,SKYN,SKYS,SUNC,MOONC,NIGHT=0,SUNP=0,MOONP=0,PH=.5,NS,MIDB,MIDF,BUF,bg,stars,CL,MO,CROW,TUFT;
 const sm=[];
-const RM=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 let nx=0,pt=0;
 const VU=[[[-4,-2],[-3,-1],[-2,0],[-1,0],[0,0],[1,0],[2,0],[3,-1],[4,-2]],[[-4,1],[-3,0],[-2,0],[-1,0],[0,0],[1,0],[2,0],[3,0],[4,1]]];
 function spill(g,cx,y0,h,w0,w1,a){for(let dy=0;dy<h;dy++){const w=w0+(w1-w0)*dy/h,al=a*(1-dy/h);for(let x=-w;x<=w;x++)if((x+dy)&1)rc(g,cx+x,y0+dy,1,1,`rgba(255,190,90,${al})`)}}
@@ -247,11 +245,36 @@ function festive(g,t){for(let x=32,i=0;x<150;x+=7,i++){const h=3+hs(i,9)*6|0;rc(
  for(const x of[26,70,107,148])for(let y=188;y<235;y+=4)rc(g,x,y,5,2,'#e8332b');
  for(let a=0;a<12;a++){const x=90+Math.cos(a*.52)*6,y=198+Math.sin(a*.52)*5;rc(g,x-1,y-1,3,3,a%2?CG[2]:CG[1]);if(a%4==1)px(g,x,y,'#ff4438')}rc(g,88,202,6,2,'#e8332b');
  for(let i=0;i<14;i++){const[tp,b,hw]=tiers[i%4],y=tp+10+(hs(i,7)*(b-tp-14)|0),x=35+((hs(i,8)*2-1)*(y-tp)/(b-tp)*hw*.85|0);bulb(g,204+x,144+y,i+2,t*1.4)}}
-function sleigh(g,t){const l=(t+4)%22;if(l>12)return;const x=-90+l*(W+180)/12,y=58+Math.sin(l*1.3)*8,f=Math.floor(t*8)%2;
- for(let i=0;i<22;i++){g.globalAlpha=1-i/22;px(g,x-4-i*3,y+8+Math.sin(i+t*9)*2,i%2?'#ffe27a':'#ffffff')}g.globalAlpha=1;
- rc(g,x,y+4,16,7,'#c8302c');rc(g,x-2,y+1,4,7,'#c8302c');rc(g,x,y+4,16,1,'#ffd23e');rc(g,x-2,y+13,20,1,'#ffd23e');rc(g,x+5,y-2,6,6,'#e8332b');rc(g,x+6,y-4,4,2,'#ffd8b0');hat(g,x+6,y-5);rc(g,x+1,y,4,4,'#7d4a2b');
- for(let n=0;n<3;n++){const rx=x+26+n*19,ry=y+Math.sin(t*5+n)*2;ln(g,rx-10,ry+6,rx,ry+6,'#c9972f');rc(g,rx,ry+4,10,5,'#8a5530');rc(g,rx+9,ry,4,5,'#8a5530');ln(g,rx+10,ry,rx+8,ry-4,'#e6d9ba');ln(g,rx+12,ry,rx+14,ry-4,'#e6d9ba');
-  for(const[a,d]of[[1,-1],[3,1],[7,1],[9,-1]])ln(g,rx+a,ry+9,rx+a+(f?d*2:-d),ry+13,'#5e3722');if(n==2)rc(g,rx+13,ry+2,2,2,'#ff3030')}}
+/* Santa: shaded, outlined sprites, drawn 1:1 on the final canvas so they stay as crisp as the birds */
+function ball(g,cx,cy,rx,ry,P){for(let y=Math.floor(cy-ry);y<=cy+ry;y++)for(let x=Math.floor(cx-rx);x<=cx+rx;x++){const u=(x-cx)/rx,v=(y-cy)/ry;if(u*u+v*v>1.05)continue;
+ const l=(1.3-u*.7-v)/2.6*(P.length-1),i=cl(l|0,0,P.length-2);px(g,x,y,P[cl(i+(l-i>bay(x&3,y&3)?1:0),0,P.length-1)])}}
+const RED=['#5e0d14','#9a151c','#d0262a','#f4483c','#ff8a72'],FUR=['#9aa8cc','#cfd8ee','#f2f5ff','#ffffff'],HIDE=['#3a1f14','#5e3722','#8a5530','#b47a48','#d9a76c'],GOLD=['#7a5418','#c9972f','#ffd23e','#fff0a0'],SKIN=['#b8705a','#e8a080','#ffc8a4','#ffe0c4'];
+const santaSpr=()=>spr(52,42,g=>{
+ ball(g,11,20,10,10,HIDE);ball(g,11,11,4,3,HIDE);rc(g,7,13,9,2,'#ffd23e');rc(g,3,9,6,6,'#2a8f4e');rc(g,5,9,2,6,'#ffd23e');rc(g,14,8,5,6,'#3a6ad0');rc(g,16,8,1,6,'#ffffff');
+ ball(g,28,20,8,9,RED);rc(g,21,24,15,3,'#1a0b24');rc(g,29,23,4,5,'#ffd23e');rc(g,30,24,2,3,'#1a0b24');rc(g,27,13,3,14,'#f2f5ff');
+ ball(g,30,10,5,5,SKIN);ball(g,31,15,6,4,FUR);ball(g,34,13,3,2,FUR);px(g,32,9,'#1a0b24');px(g,35,9,'#1a0b24');ball(g,35,11,1.5,1.5,['#c0504a','#ff8a72']);
+ ball(g,28,4,6,4,RED);ball(g,22,4,4,2,RED);ball(g,18,6,3,3,FUR);ball(g,30,6,7,1.6,FUR);
+ ball(g,37,19,6,3,RED);ball(g,43,19,2,3,FUR);ball(g,46,19,3,3,['#123a24','#1f6b3a','#34a35a']);
+ for(let y=23;y<37;y++){const x0=y<29?3:3+(y-29),x1=y<27?42+(y-23):46-(y-27)*.6;for(let x=x0;x<x1;x++){const k=cl(3-(y-23)/4+(bay(x&3,y&3)-.5),0,4);px(g,x,y,RED[Math.round(k)])}}
+ rc(g,3,23,39,2,'#ffd23e');rc(g,3,21,3,4,'#ffd23e');ball(g,45,24,3,3,GOLD);ln(g,10,30,38,30,'#c9972f');ball(g,24,31,3,3,GOLD);
+ for(const x of[13,35]){rc(g,x,36,2,4,'#c9972f')}rc(g,5,40,42,1,'#fff0a0');rc(g,5,41,42,1,'#c9972f');ln(g,47,40,50,37,'#ffd23e');ln(g,50,37,48,35,'#ffd23e')});
+const deerSpr=(f,nose)=>spr(38,36,g=>{const sw=[[-4,4],[-1,1],[3,-3],[1,-1]][f];
+ const leg=(x,d,far)=>{const c=far?HIDE[0]:HIDE[2],kx=x+d*.6,fx=x+d*1.4;for(const o of[0,1]){ln(g,x+o,22,kx+o,28,c);ln(g,kx+o,28,fx+o,33,c)}rc(g,fx,33,3,2,'#1a0b24')};
+ leg(9,sw[1],1);leg(22,sw[0],1);
+ ball(g,15,20,11,6,HIDE);ball(g,4,17,2,3,FUR);ball(g,23,19,5,6,HIDE);ball(g,26,15,3,5,HIDE);ball(g,23,23,4,3,['#b47a48','#d9a76c','#f4d4a4']);
+ leg(6,sw[0],0);leg(19,sw[1],0);
+ ball(g,28,10,5,4,HIDE);ball(g,33,12,4,2.6,HIDE);ball(g,23,7,3,1.6,HIDE);px(g,30,9,'#1a0b24');px(g,31,8,'#ffffff');
+ for(const[x0,c]of[[25,'#c9b48a'],[29,'#f4e4b0']]){ln(g,x0,6,x0-2,1,c);ln(g,x0-1,6,x0-3,1,c);ln(g,x0-2,3,x0-5,1,c);ln(g,x0-1,3,x0+2,0,c)}
+ if(nose){ball(g,36,12,2.4,2.4,['#b3161c','#ff3030','#ff9a8a'])}else rc(g,36,11,2,2,'#1a0b24');
+ ln(g,23,15,29,17,'#e8332b');ln(g,23,16,29,18,'#e8332b');ball(g,27,19,1.6,1.6,GOLD)});
+let SANTA,DEER;
+function sleigh(g,t){const W2=g.canvas.width,l=(t+4)%20;if(l>12)return;
+ SANTA||(SANTA=santaSpr(),DEER=[0,1].map(n=>[0,1,2,3].map(f=>deerSpr(f,n))));
+ const x=Math.round(-140+l*(W2+150)/12),y=Math.round(g.canvas.height*.12+Math.sin(l*1.3)*6),f=Math.floor(t*9)%4;
+ for(let i=0;i<26;i++){g.globalAlpha=1-i/26;rc(g,x+4-i*3,y+36+Math.sin(i+t*9)*3,i%4?1:2,i%4?1:2,i%2?'#ffe27a':'#ffffff')}g.globalAlpha=1;
+ const b=n=>Math.round(Math.sin(t*5+n*2)*2);
+ for(let n=0;n<2;n++)ln(g,x+47,y+19+b(0)*0,x+80+n*38,y+18+b(n),'#c9972f');
+ put(g,SANTA,x,y);for(let n=0;n<2;n++)put(g,DEER[n][(f+n*2)%4],x+56+n*38,y+3+b(n))}
 const FLK=Array.from({length:230},(_,i)=>({x:hs(i,1)*W,y:hs(i,2)*H,z:i<140?0:i<205?1:2,p:hs(i,3)*6.3}));
 function snowfall(g,t){for(const f of FLK){const x=((f.x-t*(5+f.z*5)+Math.sin(t+f.p)*(3+f.z*2))%W+W)%W,y=(f.y+t*(12+f.z*13))%H,s=f.z==2?2:1;g.globalAlpha=.45+f.z*.25;rc(g,x,y,s,s,'#ffffff');if(f.z==2){rc(g,x-1,y,4,1,'#dfeaff');rc(g,x,y-1,1,4,'#dfeaff')}}g.globalAlpha=1}
 function blit(d,t,oy){d.drawImage(BUF,0,0,W,HZ-12,0,oy,W,HZ-12);for(let y=HZ-12;y<HZ+10;y++)d.drawImage(BUF,0,y,W,1,Math.round(Math.sin(t*3+y*.9)*(1-Math.abs(y-HZ)/14)*1.3),y+oy,W,1);d.drawImage(BUF,0,HZ+10,W,H-HZ-10,0,HZ+10+oy,W,H-HZ-10)}
@@ -272,7 +295,7 @@ function compose(t){
  for(const s of stars){const a=.5+.5*Math.sin(t*s.s+s.p);g.globalAlpha=.25+.75*a;rc(g,s.x,s.y,1,1,s.b?'#fff0b0':'#cfd8ff');if(s.b&&a>.75){g.globalAlpha=.6;rc(g,s.x-1,s.y,3,1,'#fff0b0');rc(g,s.x,s.y-1,1,3,'#fff0b0')}}g.globalAlpha=1;
  if(NIGHT>0){for(const s of NS){const a=NIGHT*(.2+.8*Math.abs(Math.sin(t*s.f*.5+s.p)));g.globalAlpha=a;rc(g,s.x,s.y,1,1,s.c);if(s.b){const L=a>.7?4:2;rc(g,s.x-L,s.y,L*2+1,1,s.c);rc(g,s.x,s.y-L,1,L*2+1,s.c);g.globalAlpha=a*.5;rc(g,s.x-1,s.y-1,3,3,s.c)}else if(s.f>1.3&&a>.6){rc(g,s.x-1,s.y,3,1,s.c);rc(g,s.x,s.y-1,1,3,s.c)}}g.globalAlpha=1}
  if(MOONP>0&&NIGHT>0){const e=1-Math.pow(1-MOONP,2);g.globalAlpha=Math.min(1,MOONP*2.5);const mx=372+(PH-.5)*120,my=72+30*Math.pow(Math.abs(2*PH-1),2);g.drawImage(MOONC,mx-MR-MG,HZ+30+(my-HZ-30)*e-MR-MG);g.globalAlpha=1}
- shoot(g,t);sleigh(g,t);
+ shoot(g,t);
  for(const c of CL){const cx=Math.floor((c.x+t*c.v)%(W+300))-150;if(NIGHT<1)g.drawImage(c.s,cx,c.y);if(NIGHT>0){g.globalAlpha=NIGHT;g.drawImage(c.n,cx,c.y);g.globalAlpha=1}}
  [0,1].forEach(k=>{const a=t*.25+k*2.6,x=170+Math.cos(a)*70,y=62+k*14+Math.sin(a)*13;for(const[dx,dy]of VU[Math.sin(t*5+k)>0?0:1])px(g,x+dx,y+dy,'#1a0b24');px(g,x,y+1,'#1a0b24');hat(g,x-1,y-1)});
  {const a=(.05+.035*Math.sin(t*.9))*(1-NIGHT),r=SUN.r+8;for(let dy=-r;dy<=0;dy++){const w=Math.sqrt(r*r-dy*dy);rc(g,SUN.x-w,SUN.y+dy+SUNP*58,w*2,1,`rgba(255,210,110,${a})`)}}
@@ -292,15 +315,15 @@ function compose(t){
 }
 
 // menu screens: 512x256 canvas, t in seconds
-export function drawBackdrop(ctx,t){if(RM)t=3;NIGHT=0;SUNP=0;MOONP=0;compose(t);ctx.imageSmoothingEnabled=false;blit(ctx,t,0)}
+export function drawBackdrop(ctx,t){NIGHT=0;SUNP=0;MOONP=0;compose(t);ctx.imageSmoothingEnabled=false;blit(ctx,t,0);sleigh(ctx,t)}
 
 // in-game: same scene, rendered 16:9 (512x288) and smoothly shrunk to the 320x180 game canvas
 const GT=mk(W,H+32),GTC=GT.getContext('2d'),GS=mk(320,180),GSC=GS.getContext('2d');let gLast=-9,gDusk=-1;
-export function drawBackdropGame(ctx,t,opts={}){if(RM)t=3;const d=opts.dusk||0;NIGHT=cl((d-.25)/.5,0,1);SUNP=cl((d-.05)/.4,0,1);MOONP=cl((d-.3)/.45,0,1);PH=opts.phase==null?.5:opts.phase;
+export function drawBackdropGame(ctx,t,opts={}){const d=opts.dusk||0;NIGHT=cl((d-.25)/.5,0,1);SUNP=cl((d-.05)/.4,0,1);MOONP=cl((d-.3)/.45,0,1);PH=opts.phase==null?.5:opts.phase;
  if(Math.abs(t-gLast)>=1/30||d!==gDusk||t<gLast){compose(t);gLast=t;gDusk=d;
   GTC.drawImage(SKY,0,0,W,32,0,0,W,32);if(NIGHT>0){GTC.globalAlpha=NIGHT;GTC.drawImage(SKYN,0,0,W,32,0,0,W,32);GTC.globalAlpha=1}
   for(let i=0;i<34;i++){const s=stars[i];GTC.globalAlpha=.3+.7*(.5+.5*Math.sin(t*s.s+s.p));rc(GTC,s.x,(s.y*7)%32,1,1,'#cfd8ff')}GTC.globalAlpha=1;
   blit(GTC,t,32);
   if(d>0){const gr=GTC.createLinearGradient(0,HZ+2,0,HZ+70);gr.addColorStop(0,`rgba(12,16,56,${d*.1})`);gr.addColorStop(1,`rgba(12,16,56,${d*.55})`);GTC.fillStyle=gr;GTC.fillRect(0,0,W,HZ+32);GTC.fillStyle=`rgba(12,16,56,${d*.55})`;GTC.fillRect(0,HZ+32,W,H-HZ)}
   GSC.imageSmoothingEnabled=true;GSC.imageSmoothingQuality='high';GSC.drawImage(GT,0,0,320,180)}
- ctx.drawImage(GS,0,0)}
+ ctx.drawImage(GS,0,0);sleigh(ctx,t)}
