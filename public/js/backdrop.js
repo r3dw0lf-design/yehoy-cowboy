@@ -268,10 +268,10 @@ const deerSpr=(f,nose)=>spr(38,36,g=>{const sw=[[-4,4],[-1,1],[3,-3],[1,-1]][f];
  if(nose){ball(g,36,12,2.4,2.4,['#b3161c','#ff3030','#ff9a8a'])}else rc(g,36,11,2,2,'#1a0b24');
  ln(g,23,15,29,17,'#e8332b');ln(g,23,16,29,18,'#e8332b');ball(g,27,19,1.6,1.6,GOLD)});
 let SANTA,DEER;
-function sleigh(g,t){const W2=g.canvas.width,l=(t+4)%20;if(l>12)return;
+function sleigh(g,t,W2=g.canvas.width,H2=g.canvas.height){const l=(t+4)%20;if(l>12)return;
  SANTA||(SANTA=santaSpr(),DEER=[0,1].map(n=>[0,1,2,3].map(f=>deerSpr(f,n))));
  // small and faded, so it reads as far-off scenery and not as a target
- const K=.4,x=0,y=0,f=Math.floor(t*9)%4;g.save();g.translate(Math.round(-140*K+l*(W2+150*K)/12),Math.round(g.canvas.height*.08+Math.sin(l*1.3)*3));g.scale(K,K);g.imageSmoothingEnabled=true;
+ const K=.4,x=0,y=0,f=Math.floor(t*9)%4;g.save();g.translate(Math.round(-140*K+l*(W2+150*K)/12),Math.round(H2*.08+Math.sin(l*1.3)*3));g.scale(K,K);g.imageSmoothingEnabled=true;
  for(let i=0;i<26;i++){g.globalAlpha=1-i/26;rc(g,x+4-i*3,y+36+Math.sin(i+t*9)*3,i%4?1:2,i%4?1:2,i%2?'#ffe27a':'#ffffff')}g.globalAlpha=.75;
  const b=n=>Math.round(Math.sin(t*5+n*2)*2);
  for(let n=0;n<2;n++)ln(g,x+47,y+19+b(0)*0,x+80+n*38,y+18+b(n),'#c9972f');
@@ -319,12 +319,12 @@ function compose(t){
 export function drawBackdrop(ctx,t){NIGHT=0;SUNP=0;MOONP=0;compose(t);ctx.imageSmoothingEnabled=false;blit(ctx,t,0);sleigh(ctx,t)}
 
 // in-game: same scene, rendered 16:9 (512x288) and smoothly shrunk to the 320x180 game canvas
-const GT=mk(W,H+32),GTC=GT.getContext('2d'),GS=mk(320,180),GSC=GS.getContext('2d');let gLast=-9,gDusk=-1;
+const GT=mk(W,H+32),GTC=GT.getContext('2d');let gLast=-9,gDusk=-1;
 export function drawBackdropGame(ctx,t,opts={}){const d=opts.dusk||0;NIGHT=cl((d-.25)/.5,0,1);SUNP=cl((d-.05)/.4,0,1);MOONP=cl((d-.3)/.45,0,1);PH=opts.phase==null?.5:opts.phase;
  if(Math.abs(t-gLast)>=1/30||d!==gDusk||t<gLast){compose(t);gLast=t;gDusk=d;
   GTC.drawImage(SKY,0,0,W,32,0,0,W,32);if(NIGHT>0){GTC.globalAlpha=NIGHT;GTC.drawImage(SKYN,0,0,W,32,0,0,W,32);GTC.globalAlpha=1}
   for(let i=0;i<34;i++){const s=stars[i];GTC.globalAlpha=.3+.7*(.5+.5*Math.sin(t*s.s+s.p));rc(GTC,s.x,(s.y*7)%32,1,1,'#cfd8ff')}GTC.globalAlpha=1;
   blit(GTC,t,32);
   if(d>0){const gr=GTC.createLinearGradient(0,HZ+2,0,HZ+70);gr.addColorStop(0,`rgba(12,16,56,${d*.1})`);gr.addColorStop(1,`rgba(12,16,56,${d*.55})`);GTC.fillStyle=gr;GTC.fillRect(0,0,W,HZ+32);GTC.fillStyle=`rgba(12,16,56,${d*.55})`;GTC.fillRect(0,HZ+32,W,H-HZ)}
-  GSC.imageSmoothingEnabled=true;GSC.imageSmoothingQuality='high';GSC.drawImage(GT,0,0,320,180)}
- ctx.drawImage(GS,0,0);sleigh(ctx,t)}
+  }
+ ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(GT,0,0,320,180);ctx.restore();sleigh(ctx,t,320,180)}

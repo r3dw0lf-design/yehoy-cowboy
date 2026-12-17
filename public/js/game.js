@@ -106,6 +106,8 @@ export class Game {
    */
   constructor(canvas, opts) {
     this.canvas = canvas;
+    // 3.2x backing store (1024x576): game logic stays 320x180, the map keeps its full detail
+    canvas.width = W * 3.2; canvas.height = H * 3.2;
     this.ctx = canvas.getContext("2d");
     this.ctx.imageSmoothingEnabled = false;
     this.o = opts;
@@ -565,7 +567,7 @@ export class Game {
     ctx.globalCompositeOperation = "lighter";
     for (const s of this.xshots) {
       const k = (this.animT - s.t0) / 0.4, fade = Math.max(0, 1 - k);
-      ctx.shadowColor = s.C[0]; ctx.shadowBlur = 8;
+      ctx.shadowColor = s.C[0]; ctx.shadowBlur = 8 * 3.2;
       if (k < 0.45) {
         for (const [c, w] of [[s.C[0], 3], ["#ffffff", 1]]) {
           ctx.globalAlpha = 1 - k / 0.45; ctx.strokeStyle = c; ctx.lineWidth = w * s.big;
@@ -632,6 +634,7 @@ export class Game {
 
   render() {
     const ctx = this.ctx;
+    ctx.setTransform(3.2, 0, 0, 3.2, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.save();
     if (this.shake > 0.05) ctx.translate(Math.round((Math.random() - 0.5) * 3 * this.shake), Math.round((Math.random() - 0.5) * 3 * this.shake));

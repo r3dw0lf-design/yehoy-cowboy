@@ -557,7 +557,7 @@ export function drawGun(ctx, id, skinId, opts = {}) {
   const P = skinOf(id, skinId), xmas = skinId === "xmas", now = performance.now() / 1000;
   const S = 3; // sprites are cached at 3x and drawn back down, so rotated guns stay smooth
   ctx.save();
-  if (P.glow) { ctx.shadowColor = P.glow; ctx.shadowBlur = xmas ? 11 + 6 * Math.sin(now * 4) : 6; }
+  if (P.glow) { ctx.shadowColor = P.glow; ctx.shadowBlur = (xmas ? 11 + 6 * Math.sin(now * 4) : 6) * ctx.getTransform().a; }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.scale(1 / S, 1 / S);

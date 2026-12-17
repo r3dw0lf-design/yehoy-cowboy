@@ -95,7 +95,33 @@ function every(fn, ms) {
   S.timers.push(id);
   return id;
 }
+// saloon-style replacement for the browser's confirm() box; resolves true or false
+let closeAsk = null;
+function ask(title, text, yes) {
+  closeAsk?.(false);
+  return new Promise((done) => {
+    const back = document.createElement("div"), before = document.activeElement;
+    back.className = "ask";
+    back.innerHTML = `<div class="ask-box" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askD">
+      <h3 id="askT">${esc(title)}</h3><p id="askD">${esc(text)}</p>
+      <div class="ask-acts"><button type="button" class="btn" data-v="">NOT NOW</button><button type="button" class="btn gold" data-v="1">${esc(yes)}</button></div></div>`;
+    const [no, ok] = back.querySelectorAll("button");
+    closeAsk = (v) => { closeAsk = null; back.remove(); before?.focus?.(); done(v); };
+    back.onclick = (e) => { if (e.target === back) closeAsk(false); else if (e.target.dataset.v !== undefined) closeAsk(!!e.target.dataset.v); };
+    back.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") closeAsk(false);
+      else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === no ? ok : no).focus(); }
+    };
+    document.body.append(back);
+    no.focus();
+  });
+}
+// no browser right-click menu (text boxes keep it, for paste)
+addEventListener("contextmenu", (e) => { if (!e.target.closest("input")) e.preventDefault(); });
+
 function cleanup() {
+  closeAsk?.(false);
   loader.hide();
   clearTimers();
   if (S.game) { S.game.destroy(); S.game = null; }
@@ -160,7 +186,7 @@ function renderAuth(mode = "login") {
   <main class="center">
     <h1 class="title">DUSTY GULCH</h1>
     <div class="subtitle">&#9733; SHOWDOWN &#9733;</div>
-    <form class="poster" id="authForm" autocomplete="on">
+    <form class="poster" id="authForm" autocomplete="on" novalidate>
       <div class="tabs">
         <button type="button" class="tab ${signup ? "" : "on"}" data-m="login">SIGN IN</button>
         <button type="button" class="tab ${signup ? "on" : ""}" data-m="signup">NEW OUTLAW</button>
@@ -523,7 +549,7 @@ function renderLobby({ id }) {
       </div>
       <div class="gunpick">
         <span class="lbl">DUEL GUN <small>(only guns you BOTH own)</small></span>
-        <div class="gp-row"><select id="gunSel" aria-label="Duel gun"></select>
+        <div class="gp-row"><div class="chips" id="gunSel" role="group" aria-label="Duel gun"></div>
           <canvas class="gpv" id="gpv" width="112" height="48"></canvas></div>
         <div class="hint" id="gunNote">Same gun for both gunslingers at level-1 stats, so it's a fair fight. Your skin stays yours.</div>
       </div>
@@ -538,6 +564,8 @@ function renderLobby({ id }) {
   let started = false, lastGun = null, lastSig = "", readyLock = 0;
   const sel = $("#gunSel");
 
+  const markGun = (g) => sel.querySelectorAll(".chip").forEach((c) => { c.classList.toggle("on", c.dataset.g === g); c.setAttribute("aria-pressed", c.dataset.g === g); });
+
   const paint = (d) => {
     // while a Ready click is in flight, trust what you just clicked over the (older) server answer
     if (Date.now() < readyLock) d = { ...d, you: { ...d.you, ready: S.lobbyReady } };
@@ -546,11 +574,11 @@ function renderLobby({ id }) {
     const sig = common.join(",");
     if (sig !== lastSig) {
       lastSig = sig;
-      sel.innerHTML = common.map((g) => `<option value="${g}">${esc(GUNS[g].name)} (${esc(GUNS[g].type)})</option>`).join("");
+      sel.innerHTML = common.map((g) => `<button type="button" class="chip" data-g="${g}">${esc(GUNS[g].name)}</button>`).join("");
     }
     if (lastGun !== null && d.gun !== lastGun) toast(`The duel gun is now <b>${esc(GUNS[d.gun].name)}</b>. Everyone has to hit READY again.`);
     lastGun = d.gun;
-    if (document.activeElement !== sel) sel.value = d.gun;
+    markGun(d.gun);
     const pv = $("#gpv");
     if (pv.dataset.gun !== d.gun) {
       pv.dataset.gun = d.gun; pv.dataset.skin = skinFor(d.gun);
@@ -618,14 +646,17 @@ function renderLobby({ id }) {
     if (lastView) origPaint(lastView); // instant: button + your card change this very frame
     api.ready(id, want).then((r) => handle(r.duel)).catch((e) => { readyLock = 0; toast(esc(e.message), { kind: "err" }); });
   };
-  sel.onchange = () => {
+  sel.onclick = (e) => {
+    const gun = e.target.dataset.g;
+    if (!gun || gun === lastGun) return;
     sfx.click();
-    lastGun = sel.value;
+    lastGun = gun;
+    markGun(gun);
     const pv = $("#gpv");
-    pv.dataset.gun = sel.value; pv.dataset.skin = skinFor(sel.value);
-    previewGun(pv, sel.value, pv.dataset.skin); // instant preview
-    $("#gunNote").textContent = GUNS[sel.value].perk;
-    api.duelGun(id, sel.value).then((r) => handle(r.duel)).catch((e) => { toast(esc(e.message), { kind: "err" }); refresh(); });
+    pv.dataset.gun = gun; pv.dataset.skin = skinFor(gun);
+    previewGun(pv, gun, pv.dataset.skin); // instant preview
+    $("#gunNote").textContent = GUNS[gun].perk;
+    api.duelGun(id, gun).then((r) => handle(r.duel)).catch((e) => { toast(esc(e.message), { kind: "err" }); refresh(); });
   };
   $("#leave").onclick = () => go("hub");
   $("#callOff").onclick = async () => {
@@ -842,7 +873,7 @@ function renderArmory({ tab = "armory" } = {}) {
     });
   };
 
-  $("#cards").onclick = (e) => {
+  $("#cards").onclick = async (e) => {
     const b = e.target.closest("button[data-act]");
     if (!b || b.disabled) return;
     const act = b.dataset.act, gun = b.dataset.gun, A = S.armory;
@@ -875,7 +906,8 @@ function renderArmory({ tab = "armory" } = {}) {
       } else {
         const price = SKINS[skin].price;
         if (A.coins < price) return need(price);
-        if (!confirm(`Buy the ${skinOf(gun, skin).name} skin for ${price} coins?`)) return;
+        if (!(await ask("GENERAL STORE", `Buy the ${skinOf(gun, skin).name} skin for ${price} coins?`, `BUY \u00b7 ${price}c`))) return;
+        if (A.coins < price || g.skins.includes(skin)) return;
         sfx.ammo();
         commit((a) => {
           const x = a.guns.find((q) => q.id === gun);
