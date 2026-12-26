@@ -211,7 +211,7 @@ export class Game {
   // One fixed 1/60 s step of a single player run. The browser and the server both use exactly this.
   step(events) {
     for (const [kind, x, y] of events) {
-      if (this.log.length < 6000) this.log.push([this.tick, kind, x, y]);
+      if (this.log.length < 20000) this.log.push([this.tick, kind, x, y]);
       this.pointer.x = x; this.pointer.y = y;
       if (kind === 1) this.fireEye(); else this.shoot(x, y);
     }

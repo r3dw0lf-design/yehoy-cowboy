@@ -7,7 +7,8 @@ for (const k of Object.keys(sfx)) if (typeof sfx[k] === "function") sfx[k] = () 
 
 export function replay({ seed, gun, ticks, log }) {
   const game = new Game(blank(), { mode: "single", headless: true, seed, gun: { ...gun, stats: gunStats(gun.id, gun.level) } });
-  let i = 0, chain = 0, longest = 0, last = null;
+  let i = 0, fast = 0, chain = 0, last = null;
+  const wait = Math.ceil(game.gs.cooldown * 60); // ticks before the gun can fire again
   for (let tick = 0; tick < ticks && !game.over; tick++) {
     const events = [];
     while (i < log.length && log[i][0] === tick) {
@@ -19,13 +20,13 @@ export function replay({ seed, gun, ticks, log }) {
     game.step(events);
     if (game.shots > shots) {
       const s = events.find((e) => e[0] === 0);
-      const snap = last && tick - last.tick <= 30 && Math.hypot(s[1] - last.x, s[2] - last.y) >= 60;
-      chain = snap ? chain + 1 : 0;
-      longest = Math.max(longest, chain);
+      // Too fast to be a person: a far jump, fired the very moment the gun is ready again.
+      chain = last && Math.abs(tick - last.tick - wait) <= 1 && Math.hypot(s[1] - last.x, s[2] - last.y) >= 60 ? chain + 1 : 0;
+      fast = Math.max(fast, chain);
       last = { tick, x: s[1], y: s[2] };
     }
   }
-  return { score: game.score, suspicious: longest >= 8 && game.hits >= game.shots * 0.9 };
+  return { score: game.score, shots: game.shots, hits: game.hits, fast, suspicious: fast >= 6 && game.hits >= game.shots * 0.4 };
 }
 
 export class Replay {

@@ -1,4 +1,4 @@
-import { HttpError, json, readJson } from "./util.js";
+import { HttpError, json } from "./util.js";
 import { singleCoins } from "../public/js/guns.js";
 
 export async function startRun(env, me, now) {
@@ -12,8 +12,13 @@ export async function startRun(env, me, now) {
 
 // The phone sends only its inputs. The score is whatever the replay says it is.
 export async function finishRun(env, request, me, now, dailyCoins) {
-  const { ticks, log } = await readJson(request);
-  if (!Number.isInteger(ticks) || ticks < 1 || ticks > 72000 || !Array.isArray(log) || log.length > 6000) throw new HttpError(400, "Bad run.");
+  // A long run is far bigger than a normal request, so this route has its own size limit.
+  const text = await request.text();
+  if (text.length > 600000 || !(request.headers.get("content-type") || "").includes("application/json")) throw new HttpError(413, "Bad run.");
+  let body;
+  try { body = JSON.parse(text); } catch { throw new HttpError(400, "Bad run."); }
+  const { ticks, log } = body || {};
+  if (!Number.isInteger(ticks) || ticks < 1 || ticks > 216000 || !Array.isArray(log) || log.length > 20000) throw new HttpError(400, "Bad run.");
   const run = await env.DB.prepare("DELETE FROM runs WHERE user_id=? RETURNING seed, gun, started").bind(me.id).first();
   const nothing = () => json({ high_score: me.high_score, newRecord: false, coinsEarned: 0, coins: me.coins });
   if (!run || ticks > ((now - run.started) / 1000) * 60 + 120) return nothing(); // no run, or played faster than real time
@@ -22,7 +27,7 @@ export async function finishRun(env, request, me, now, dailyCoins) {
   if (!res.ok) throw new HttpError(400, "Bad run.");
   const { score, suspicious } = await res.json();
   // Only noted, never punished: touch players jump around the screen too, so this can't prove cheating.
-  if (suspicious) console.warn("suspicious run", me.id, score);
+  if (suspicious) await env.DB.prepare("INSERT INTO rate_limits (key, count, window_start) VALUES (?1, 1, ?2) ON CONFLICT(key) DO UPDATE SET count = count + 1, window_start = ?2").bind(`flag:${me.id}`, now).run(); // owner can review these
   const earned = await dailyCoins(env, me.id, singleCoins(score), now);
   await env.DB.prepare("UPDATE users SET high_score=MAX(high_score,?), coins=coins+? WHERE id=?").bind(score, earned, me.id).run();
   return json({ score, high_score: Math.max(me.high_score, score), newRecord: score > me.high_score, coinsEarned: earned, coins: me.coins + earned });
