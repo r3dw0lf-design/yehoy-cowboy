@@ -13,6 +13,12 @@ const SCHEMA = [
     losses INTEGER NOT NULL DEFAULT 0,
     draws INTEGER NOT NULL DEFAULT 0
   )`,
+  `CREATE TABLE IF NOT EXISTS runs (
+    user_id INTEGER PRIMARY KEY,
+    seed INTEGER NOT NULL,
+    gun TEXT NOT NULL,
+    started INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,

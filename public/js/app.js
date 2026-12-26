@@ -349,16 +349,21 @@ function showStartOverlay() {
   ov.onclick = (e) => { e.stopPropagation(); startSingle(); };
 }
 
-function startSingle() {
+async function startSingle() {
   const ov = $("#ov");
   ov.hidden = true;
   ov.onclick = null;
   if (S.game) S.game.destroy();
   let lastAmmo = -1;
-  const run = api.run().catch(() => {}); // tells the server the clock started
+  if (S.starting) return;
+  S.starting = true;
+  const run = await api.run().catch(() => null); // server picks the seed and gun; without it the run is practice only
+  S.starting = false;
+  if (!$("#cv")) return;
   S.game = new Game($("#cv"), {
     mode: "single",
-    gun: loadout(),
+    seed: run ? run.seed : undefined,
+    gun: run ? { ...run.gun, stats: gunStats(run.gun.id, run.gun.level) } : loadout(),
     onHud: (h) => {
       $("#hScore").textContent = fmtNum(h.score);
       $("#hHi").textContent = fmtNum(Math.max(S.user.high_score, h.score));
@@ -374,21 +379,18 @@ function startSingle() {
         ov.onclick = (e) => { e.stopPropagation(); S.game && S.game.setPaused(false); };
       } else { ov.hidden = true; ov.onclick = null; }
     },
-    onEnd: async ({ score, kills, level, shots, hits, bestStreak }) => {
+    onEnd: async ({ score, kills, level, shots, hits, bestStreak, ticks, log }) => {
       sfx.gameOver();
       let record = false, high = S.user.high_score, coinsEarned = 0;
       try {
-        await run;
-        const r = await api.score(score);
+        if (!run) throw new Error("practice");
+        const r = await api.score(ticks, log);
         record = r.newRecord; high = r.high_score;
         coinsEarned = r.coinsEarned;
         S.user.high_score = high;
         S.user.coins = r.coins;
         if (S.armory) S.armory.coins = r.coins;
-      } catch {
-        record = score > S.user.high_score;
-        if (record) { high = score; S.user.high_score = score; }
-      }
+      } catch {} // not saved: only the server can award a score
       ov.hidden = false; ov.className = "overlay noclick";
       ov.innerHTML = `<h3>OUT OF AMMO!</h3>
         <div class="score-big">${fmtNum(score)}</div>

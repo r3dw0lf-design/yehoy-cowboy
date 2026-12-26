@@ -151,30 +151,36 @@ export class Game {
       this.schedIdx = 0;
       this.rng = mulberry32((opts.seed ^ 0x5bd1e995) >>> 0);
     } else {
-      this.rng = Math.random;
+      this.rng = opts.seed === undefined ? Math.random : mulberry32(opts.seed); // ranked runs are seeded so the server can replay them
       this.nextSpawnT = 0.4;
     }
     this.refillNeed = this.rollNeed();
     this.refillAmt = this.rollAmt();
 
+    this.tick = 0;
+    this.queue = []; // inputs waiting for the next fixed step
+    this.log = []; // [tick, kind (0 shot, 1 dead eye), x, y]
+    this.acc = 0;
+
     this._onMove = (e) => this.setPointer(e);
     this._onDown = (e) => {
       this.setPointer(e);
-      if (e.button === 2) { this.fireEye(); return; }
+      if (e.button === 2) { this.input(1); return; }
       if (this.paused) {
         this.setPaused(false);
         return;
       }
-      this.shoot(this.pointer.x, this.pointer.y);
+      this.input(0);
     };
     this._onKey = (e) => {
-      if (this.mode === "single" && !this.paused && (e.code === "Space" || e.key === "Shift")) { e.preventDefault(); this.fireEye(); }
+      if (this.mode === "single" && !this.paused && (e.code === "Space" || e.key === "Shift")) { e.preventDefault(); this.input(1); }
       if (this.mode === "single" && (e.key === "p" || e.key === "P" || e.key === "Escape")) this.setPaused(!this.paused);
     };
     this._onVis = () => {
       if (document.hidden && this.mode === "single" && !this.over) this.setPaused(true);
     };
     this._onCtx = (e) => e.preventDefault();
+    if (opts.headless) return; // server replay: no screen, no listeners
     canvas.addEventListener("contextmenu", this._onCtx);
     canvas.addEventListener("pointermove", this._onMove);
     canvas.addEventListener("pointerdown", this._onDown);
@@ -193,6 +199,28 @@ export class Game {
     window.removeEventListener("keydown", this._onKey);
     document.removeEventListener("visibilitychange", this._onVis);
     this.dead = true;
+  }
+
+  input(kind) {
+    if (this.over || this.paused) return;
+    const x = Math.round(this.pointer.x * 100) / 100, y = Math.round(this.pointer.y * 100) / 100;
+    if (this.mode === "single") this.queue.push([kind, x, y]);
+    else if (kind === 0) this.shoot(x, y);
+  }
+
+  // One fixed 1/60 s step of a single player run. The browser and the server both use exactly this.
+  step(events) {
+    for (const [kind, x, y] of events) {
+      if (this.log.length < 6000) this.log.push([this.tick, kind, x, y]);
+      this.pointer.x = x; this.pointer.y = y;
+      if (kind === 1) this.fireEye(); else this.shoot(x, y);
+    }
+    const dt = 1 / 60;
+    if (!this.over) this.t += dt * (this.eyeOn > 0 ? 0.38 : 1);
+    this.eyeOn = Math.max(0, this.eyeOn - dt);
+    this.animT += dt;
+    this.update(dt);
+    this.tick++;
   }
 
   rollNeed() { return 2 + Math.floor(this.rng() * 3); } // 2..4 kills until a supply drop
@@ -223,12 +251,14 @@ export class Game {
     if (this.dead) return;
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); // first rAF stamp can predate this.last
     this.last = now;
-    if (!this.paused) {
-      if (this.mode === "duel") this.t = this.o.getClock();
-      else if (!this.over) this.t += dt * (this.eyeOn > 0 ? 0.38 : 1);
+    if (!this.paused && this.mode === "duel") {
+      this.t = this.o.getClock();
       this.eyeOn = Math.max(0, this.eyeOn - dt);
       this.animT += dt;
       this.update(dt);
+    } else if (!this.paused) {
+      this.acc = Math.min(this.acc + dt, 0.1);
+      while (this.acc >= 1 / 60) { this.acc -= 1 / 60; this.step(this.queue.splice(0)); }
     }
     this.render();
     this.emitHud();
@@ -312,7 +342,7 @@ export class Game {
   finish() {
     if (this.over) return;
     this.over = true;
-    this.o.onEnd && this.o.onEnd({ score: this.score, kills: this.kills, level: this.level, shots: this.shots, hits: this.hits, bestStreak: this.bestStreak });
+    this.o.onEnd && this.o.onEnd({ score: this.score, kills: this.kills, level: this.level, shots: this.shots, hits: this.hits, bestStreak: this.bestStreak, ticks: this.tick + 1, log: this.log });
   }
 
   shoot(px, py) {
@@ -454,7 +484,7 @@ export class Game {
           this.o.onBanner && this.o.onBanner(`+${gift} AMMO`, "SUPPLY DROP!", "ammo");
         }
         // lucky guns sometimes hand you a free bullet
-        if (gs.killAmmoChance && Math.random() < gs.killAmmoChance && this.ammo < gs.maxAmmo) {
+        if (gs.killAmmoChance && this.rng() < gs.killAmmoChance && this.ammo < gs.maxAmmo) {
           this.ammo++;
           refilled = true;
           this.popups.push({ text: "+1", x: p.x + b.w / 2 + 8, y: p.y + 4, life: 0.8, color: "#9ff2a6" });

@@ -12,6 +12,9 @@
 
   // Global database for accounts, scores and duels.
   // Run `npx wrangler d1 create dusty-gulch-db` and paste the database_id here.
+  // Solo runs are replayed here, where there is enough CPU time.
+  "durable_objects": { "bindings": [{ "name": "REPLAY", "class_name": "Replay" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Replay"] }],
   "d1_databases": [
     {
       "binding": "DB",

@@ -1,3 +1,5 @@
+import { startRun, finishRun } from "./runs.js";
+export { Replay } from "./replay.js";
 import { ensureSchema } from "./db.js";
 import { HttpError, json, readJson } from "./util.js";
 import { signup, login, logout, authenticate, publicUser } from "./auth.js";
@@ -5,15 +7,8 @@ import { listPlayers, createDuel, respondDuel, cancelDuel, setReady, getDuel, po
 import { getArmory, buyGun, upgradeGun, setSkin, equipGun } from "./armory.js";
 import { singleCoins } from "../public/js/guns.js";
 
-const SOLO_COINS_PER_DAY = 5000;
-// Anti-cheat: the server notes when a solo run starts. The best score possible grows with play time, with lots of room for great players.
-const maxScore = (seconds) => 5000 + 1000 * seconds + 10 * seconds * seconds;
-// DELETE ... RETURNING uses a run up in one step, so one run can only be cashed in once.
-async function scoreFits(env, userId, score, now) {
-  const run = await env.DB.prepare("DELETE FROM rate_limits WHERE key = ? RETURNING window_start").bind(`run:${userId}`).first();
-  return !!run && score <= maxScore((now - run.window_start) / 1000);
-}
 // One statement adds to today's total, so scores sent at the same moment can't each get the full limit.
+const SOLO_COINS_PER_DAY = 5000;
 async function dailyCoins(env, userId, wanted, now) {
   const day = now - (now % 86400000);
   const row = await env.DB.prepare(
@@ -44,21 +39,8 @@ async function handleApi(request, env, url) {
 
   if (path === "/api/me" && method === "GET") return json({ user: publicUser(me), serverTime: now });
 
-  if (path === "/api/run" && method === "POST") {
-    await env.DB.prepare("INSERT OR REPLACE INTO rate_limits (key, count, window_start) VALUES (?, 1, ?)").bind(`run:${me.id}`, now).run();
-    return json({ ok: true });
-  }
-
-  if (path === "/api/score" && method === "POST") {
-    const body = await readJson(request);
-    const score = Math.floor(Number(body.score));
-    if (!Number.isFinite(score) || score < 0 || score > 10000000) throw new HttpError(400, "Bad score.");
-    // The game runs on the phone, so a score can be faked. A daily limit on solo coins keeps that from paying much.
-    if (!(await scoreFits(env, me.id, score, now))) return json({ high_score: me.high_score, newRecord: false, coinsEarned: 0, coins: me.coins });
-    const earned = await dailyCoins(env, me.id, singleCoins(score), now);
-    await env.DB.prepare("UPDATE users SET high_score=MAX(high_score,?), coins=coins+? WHERE id=?").bind(score, earned, me.id).run();
-    return json({ high_score: Math.max(me.high_score, score), newRecord: score > me.high_score, coinsEarned: earned, coins: me.coins + earned });
-  }
+  if (path === "/api/run" && method === "POST") return startRun(env, me, now);
+  if (path === "/api/score" && method === "POST") return finishRun(env, request, me, now, dailyCoins);
 
   if (path === "/api/leaderboard" && method === "GET") {
     const top = await env.DB.prepare(
