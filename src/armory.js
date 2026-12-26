@@ -92,14 +92,20 @@ export async function setSkin(env, request, me) {
   const row = (await getRows(env, me.id)).find((r) => r.gun_id === id);
   if (!row) throw new HttpError(404, "You don't own that gun.");
   const owned = row.skins.split(",");
+  let cost = 0;
   if (!owned.includes(skin)) {
     if (!onSale(skin)) throw new HttpError(409, "That limited skin is no longer for sale.");
-    await spend(env, me.id, SKINS[skin].price);
+    cost = SKINS[skin].price;
+    await spend(env, me.id, cost);
     owned.push(skin);
   }
-  await env.DB.prepare("UPDATE user_guns SET skin=?, skins=? WHERE user_id=? AND gun_id=?")
-    .bind(skin, owned.join(","), me.id, id)
+  const res = await env.DB.prepare("UPDATE user_guns SET skin=?, skins=? WHERE user_id=? AND gun_id=? AND skins=?")
+    .bind(skin, owned.join(","), me.id, id, row.skins)
     .run();
+  if (res.meta.changes !== 1) {
+    if (cost) await refund(env, me.id, cost);
+    throw new HttpError(409, "Try that again.");
+  }
   return json(await armoryState(env, me.id));
 }
 
