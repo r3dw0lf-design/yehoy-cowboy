@@ -1,0 +1,7 @@
+# Basic security headers for static files
+/*
+  x-content-type-options: nosniff
+  x-frame-options: SAMEORIGIN
+  content-security-policy: frame-ancestors 'self'
+  referrer-policy: strict-origin-when-cross-origin
+  strict-transport-security: max-age=31536000
