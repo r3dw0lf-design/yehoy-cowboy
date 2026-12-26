@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rye&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
-<style>/* snappy UI: transitions take 80ms */@media (prefers-reduced-motion:no-preference){*,*::before,*::after{transition-duration:.08s!important;transition-delay:0s!important}}</style></head>
+<style id="ux-motion">/* motion rules: press feedback, quick ease-out, bigger submit buttons */button,[role=button],.btn{touch-action:manipulation}@media (pointer:coarse){button[type=submit],input[type=submit]{min-height:44px}}@media (prefers-reduced-motion:no-preference){button,[role=button],.btn,a,input,select,textarea{transition-duration:.18s!important;transition-delay:0s!important;transition-timing-function:cubic-bezier(.2,.8,.2,1)!important}button:not(:disabled):active,[role=button]:active,.btn:active{scale:.96}}</style></head>
 <body>
   <canvas id="bg" width="512" height="256" aria-hidden="true"></canvas>
   <div id="app"></div>
