@@ -27,6 +27,7 @@ export const api = {
   login: (username, password) => req("POST", "/login", { username, password }),
   logout: () => req("POST", "/logout"),
   me: () => req("GET", "/me"),
+  run: () => req("POST", "/run", {}),
   score: (score) => req("POST", "/score", { score }),
   leaderboard: () => req("GET", "/leaderboard"),
   players: () => req("GET", "/players"),

@@ -355,6 +355,7 @@ function startSingle() {
   ov.onclick = null;
   if (S.game) S.game.destroy();
   let lastAmmo = -1;
+  const run = api.run().catch(() => {}); // tells the server the clock started
   S.game = new Game($("#cv"), {
     mode: "single",
     gun: loadout(),
@@ -377,6 +378,7 @@ function startSingle() {
       sfx.gameOver();
       let record = false, high = S.user.high_score, coinsEarned = 0;
       try {
+        await run;
         const r = await api.score(score);
         record = r.newRecord; high = r.high_score;
         coinsEarned = r.coinsEarned;
