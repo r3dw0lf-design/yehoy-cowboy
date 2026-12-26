@@ -5,6 +5,16 @@ import { listPlayers, createDuel, respondDuel, cancelDuel, setReady, getDuel, po
 import { getArmory, buyGun, upgradeGun, setSkin, equipGun } from "./armory.js";
 import { singleCoins } from "../public/js/guns.js";
 
+const SOLO_COINS_PER_DAY = 1000;
+// One statement adds to today's total, so scores sent at the same moment can't each get the full limit.
+async function dailyCoins(env, userId, wanted, now) {
+  const day = now - (now % 86400000);
+  const row = await env.DB.prepare(
+    "INSERT INTO rate_limits (key, count, window_start) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET count = MIN(count + ?2, 1000000000) RETURNING count"
+  ).bind(`solo:${userId}:${day}`, wanted, day).first();
+  return Math.max(0, Math.min(wanted, SOLO_COINS_PER_DAY - (row.count - wanted)));
+}
+
 async function handleApi(request, env, url) {
   const now = Date.now();
   const method = request.method;
@@ -31,7 +41,8 @@ async function handleApi(request, env, url) {
     const body = await readJson(request);
     const score = Math.floor(Number(body.score));
     if (!Number.isFinite(score) || score < 0 || score > 10000000) throw new HttpError(400, "Bad score.");
-    const earned = singleCoins(score);
+    // The game runs on the phone, so a score can be faked. A daily limit on solo coins keeps that from paying much.
+    const earned = await dailyCoins(env, me.id, singleCoins(score), now);
     await env.DB.prepare("UPDATE users SET high_score=MAX(high_score,?), coins=coins+? WHERE id=?").bind(score, earned, me.id).run();
     return json({ high_score: Math.max(me.high_score, score), newRecord: score > me.high_score, coinsEarned: earned, coins: me.coins + earned });
   }
