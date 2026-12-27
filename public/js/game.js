@@ -204,11 +204,11 @@ export class Game {
   input(kind) {
     if (this.over || this.paused) return;
     const x = Math.round(this.pointer.x * 100) / 100, y = Math.round(this.pointer.y * 100) / 100;
-    if (this.mode === "single") this.queue.push([kind, x, y]);
-    else if (kind === 0) this.shoot(x, y);
+    if (this.mode === "duel" && !(this.t >= 0)) return; // no shots during the countdown
+    this.queue.push([kind, x, y]);
   }
 
-  // One fixed 1/60 s step of a single player run. The browser and the server both use exactly this.
+  // One fixed 1/60 s step of a run, solo or duel. The browser and the server both use exactly this.
   step(events) {
     for (const [kind, x, y] of events) {
       if (this.log.length < 20000) this.log.push([this.tick, kind, x, y]);
@@ -216,7 +216,8 @@ export class Game {
       if (kind === 1) this.fireEye(); else this.shoot(x, y);
     }
     const dt = 1 / 60;
-    if (!this.over) this.t += dt * (this.eyeOn > 0 ? 0.38 : 1);
+    if (this.mode === "duel") this.t = (this.tick + 1) / 60; // duels follow the shared clock
+    else if (!this.over) this.t += dt * (this.eyeOn > 0 ? 0.38 : 1);
     this.eyeOn = Math.max(0, this.eyeOn - dt);
     this.animT += dt;
     this.update(dt);
@@ -252,10 +253,9 @@ export class Game {
     const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); // first rAF stamp can predate this.last
     this.last = now;
     if (!this.paused && this.mode === "duel") {
-      this.t = this.o.getClock();
-      this.eyeOn = Math.max(0, this.eyeOn - dt);
-      this.animT += dt;
-      this.update(dt);
+      const clock = this.o.getClock();
+      if (clock < 0) { this.t = clock; this.animT += dt; this.update(dt); } // countdown
+      else while (!this.over && this.tick < Math.floor(clock * 60)) this.step(this.queue.splice(0));
     } else if (!this.paused) {
       this.acc = Math.min(this.acc + dt, 0.1);
       while (this.acc >= 1 / 60) { this.acc -= 1 / 60; this.step(this.queue.splice(0)); }

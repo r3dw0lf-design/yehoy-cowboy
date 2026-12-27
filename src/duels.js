@@ -1,3 +1,4 @@
+import { readRun, replayOnServer, flag } from "./runs.js";
 import { HttpError, json, readJson, randomInt31 } from "./util.js";
 import { ONLINE_WINDOW_MS } from "./auth.js";
 import { GUNS, GUN_ORDER, duelCoins } from "../public/js/guns.js";
@@ -229,20 +230,23 @@ export async function setGun(env, request, me, id, now) {
 }
 
 export async function postScore(env, request, me, id, now) {
-  const body = await readJson(request);
+  const body = await readRun(request);
   let d = await loadDuel(env, id);
   requireParticipant(d, me);
-  const score = Math.floor(Number(body.score));
-  if (!Number.isFinite(score) || score < 0 || score > 5000000) throw new HttpError(400, "Bad score.");
   const wantsFinal = body.final === true;
 
   if (d.status === "live") {
     const endAt = d.start_at + d.duration * 1000;
     if (now >= d.start_at - 2000 && now <= endAt + FINISH_GRACE_MS - 2000) {
+      // The phone sends only its taps; the score is whatever the replay says. Never faster than the duel clock.
+      const { ticks, log } = body;
+      if (!Number.isInteger(ticks) || ticks < 0 || ticks > d.duration * 60 + 1 || ticks > ((now - d.start_at) / 1000) * 60 + 30 || !Array.isArray(log) || log.length > 20000) throw new HttpError(400, "Bad run.");
+      const { score, suspicious } = await replayOnServer(env, me.id, { mode: "duel", seed: d.seed, duration: d.duration, gun: { id: d.gun || "rifle", level: 1, skin: "classic" }, ticks, log });
+      if (suspicious && wantsFinal) await flag(env, me.id, now);
       const cs = d.challenger_id === me.id ? "c_score" : "o_score";
       const cf = d.challenger_id === me.id ? "c_final" : "o_final";
       await env.DB.prepare(
-        `UPDATE duels SET ${cs}=MAX(${cs},?), ${cf}=MAX(${cf},?), updated_at=? WHERE id=? AND status='live'`
+        `UPDATE duels SET ${cs}=?, ${cf}=MAX(${cf},?), updated_at=? WHERE id=? AND status='live' AND ${cf}=0`
       )
         .bind(score, wantsFinal ? 1 : 0, now, id)
         .run();

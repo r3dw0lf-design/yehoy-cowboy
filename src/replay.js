@@ -5,8 +5,8 @@ import { gunStats } from "../public/js/guns.js";
 
 for (const k of Object.keys(sfx)) if (typeof sfx[k] === "function") sfx[k] = () => {};
 
-export function replay({ seed, gun, ticks, log }) {
-  const game = new Game(blank(), { mode: "single", headless: true, seed, gun: { ...gun, stats: gunStats(gun.id, gun.level) } });
+export function replay({ mode = "single", seed, duration, gun, ticks, log }) {
+  const game = new Game(blank(), { mode, duration, headless: true, seed, gun: { ...gun, stats: gunStats(gun.id, gun.level) } });
   let i = 0, fast = 0, chain = 0, last = null;
   const wait = Math.ceil(game.gs.cooldown * 60); // ticks before the gun can fire again
   for (let tick = 0; tick < ticks && !game.over; tick++) {

@@ -739,7 +739,8 @@ function renderDuel({ duel }) {
 
   const post = async (final) => {
     try {
-      const r = await api.duelScore(id, S.game ? S.game.score : 0, final);
+      if (!S.game) return null;
+      const r = await api.duelScore(id, S.game.tick, S.game.log, final);
       rivalScore = r.duel.opponent.score;
       $("#hRival") && ($("#hRival").textContent = fmtNum(rivalScore));
       return r.duel;

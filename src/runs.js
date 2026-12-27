@@ -12,23 +12,32 @@ export async function startRun(env, me, now) {
 
 // The phone sends only its inputs. The score is whatever the replay says it is.
 export async function finishRun(env, request, me, now, dailyCoins) {
-  // A long run is far bigger than a normal request, so this route has its own size limit.
-  const text = await request.text();
-  if (text.length > 600000 || !(request.headers.get("content-type") || "").includes("application/json")) throw new HttpError(413, "Bad run.");
-  let body;
-  try { body = JSON.parse(text); } catch { throw new HttpError(400, "Bad run."); }
-  const { ticks, log } = body || {};
+  const { ticks, log } = await readRun(request);
   if (!Number.isInteger(ticks) || ticks < 1 || ticks > 216000 || !Array.isArray(log) || log.length > 20000) throw new HttpError(400, "Bad run.");
   const run = await env.DB.prepare("DELETE FROM runs WHERE user_id=? RETURNING seed, gun, started").bind(me.id).first();
   const nothing = () => json({ high_score: me.high_score, newRecord: false, coinsEarned: 0, coins: me.coins });
   if (!run || ticks > ((now - run.started) / 1000) * 60 + 120) return nothing(); // no run, or played faster than real time
-  const stub = env.REPLAY.get(env.REPLAY.idFromName(`u${me.id}`));
-  const res = await stub.fetch("https://replay/", { method: "POST", body: JSON.stringify({ seed: run.seed, gun: JSON.parse(run.gun), ticks, log }) });
-  if (!res.ok) throw new HttpError(400, "Bad run.");
-  const { score, suspicious } = await res.json();
+  const { score, suspicious } = await replayOnServer(env, me.id, { seed: run.seed, gun: JSON.parse(run.gun), ticks, log });
   // Only noted, never punished: touch players jump around the screen too, so this can't prove cheating.
-  if (suspicious) await env.DB.prepare("INSERT INTO rate_limits (key, count, window_start) VALUES (?1, 1, ?2) ON CONFLICT(key) DO UPDATE SET count = count + 1, window_start = ?2").bind(`flag:${me.id}`, now).run(); // owner can review these
+  if (suspicious) await flag(env, me.id, now);
   const earned = await dailyCoins(env, me.id, singleCoins(score), now);
   await env.DB.prepare("UPDATE users SET high_score=MAX(high_score,?), coins=coins+? WHERE id=?").bind(score, earned, me.id).run();
   return json({ score, high_score: Math.max(me.high_score, score), newRecord: score > me.high_score, coinsEarned: earned, coins: me.coins + earned });
 }
+
+// A long run is far bigger than a normal request, so runs have their own size limit.
+export async function readRun(request) {
+  const text = await request.text();
+  if (text.length > 600000 || !(request.headers.get("content-type") || "").includes("application/json")) throw new HttpError(413, "Bad run.");
+  try { return JSON.parse(text) || {}; } catch { throw new HttpError(400, "Bad run."); }
+}
+
+export async function replayOnServer(env, userId, run) {
+  const stub = env.REPLAY.get(env.REPLAY.idFromName(`u${userId}`));
+  const res = await stub.fetch("https://replay/", { method: "POST", body: JSON.stringify(run) });
+  if (!res.ok) throw new HttpError(400, "Bad run.");
+  return res.json();
+}
+
+// Counted for the owner to review. Nothing happens to the player.
+export const flag = (env, userId, now) => env.DB.prepare("INSERT INTO rate_limits (key, count, window_start) VALUES (?1, 1, ?2) ON CONFLICT(key) DO UPDATE SET count = count + 1, window_start = ?2").bind(`flag:${userId}`, now).run();

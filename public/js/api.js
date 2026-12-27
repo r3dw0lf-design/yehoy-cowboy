@@ -43,5 +43,5 @@ export const api = {
   skin: (gun, skin) => req("POST", "/armory/skin", { gun, skin }),
   equip: (gun) => req("POST", "/armory/equip", { gun }),
   duelGun: (id, gun) => req("POST", `/duels/${id}/gun`, { gun }),
-  duelScore: (id, score, final = false) => req("POST", `/duels/${id}/score`, { score, final }),
+  duelScore: (id, ticks, log, final = false) => req("POST", `/duels/${id}/score`, { ticks, log, final }),
 };
