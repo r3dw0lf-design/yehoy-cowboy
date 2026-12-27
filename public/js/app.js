@@ -349,6 +349,20 @@ function showStartOverlay() {
   ov.onclick = (e) => { e.stopPropagation(); startSingle(); };
 }
 
+// Score digits roll up to the new value instead of jumping.
+function rollNum(el, to) {
+  if (el._to === to) return;
+  const from = el._now ?? to, t0 = performance.now();
+  el._to = to;
+  cancelAnimationFrame(el._raf);
+  (function step(t) {
+    const p = Math.min(1, Math.max(0, (t - t0) / 350));
+    el._now = Math.round(from + (to - from) * p);
+    el.textContent = fmtNum(el._now);
+    if (p < 1) el._raf = requestAnimationFrame(step);
+  })(t0);
+}
+
 async function startSingle() {
   const ov = $("#ov");
   ov.hidden = true;
@@ -365,8 +379,8 @@ async function startSingle() {
     seed: run ? run.seed : undefined,
     gun: run ? { ...run.gun, stats: gunStats(run.gun.id, run.gun.level) } : loadout(),
     onHud: (h) => {
-      $("#hScore").textContent = fmtNum(h.score);
-      $("#hHi").textContent = fmtNum(Math.max(S.user.high_score, h.score));
+      rollNum($("#hScore"), h.score);
+      rollNum($("#hHi"), Math.max(S.user.high_score, h.score));
       $("#hLvl").textContent = h.level;
       $("#hCombo").textContent = "x" + h.mult;
       if (h.ammo !== lastAmmo) { lastAmmo = h.ammo; $("#hAmmo").innerHTML = bulletsHtml(h.ammo); }
@@ -707,7 +721,7 @@ function renderDuel({ duel }) {
     getClock,
     onBanner: showBanner,
     onHud: (h) => {
-      $("#hScore").textContent = fmtNum(h.score);
+      rollNum($("#hScore"), h.score);
       $("#hLvl").textContent = h.level;
       $("#hCombo").textContent = "x" + h.mult;
       const tm = $("#hTime");
