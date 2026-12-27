@@ -65,23 +65,19 @@ export function publicUser(u) {
 }
 
 // ---- tiny rate limiter (stored in D1 so it works across all edge locations) ----
-async function rateExceeded(db, key, max, windowMs, now) {
-  const row = await db.prepare("SELECT count, window_start FROM rate_limits WHERE key=?").bind(key).first();
-  if (!row) return false;
-  if (now - row.window_start > windowMs) return false;
-  return row.count >= max;
-}
-
+// Counts and reads in one statement, so parallel tries can't slip past.
 async function rateHit(db, key, windowMs, now) {
-  await db
+  const row = await db
     .prepare(
       `INSERT INTO rate_limits(key,count,window_start) VALUES(?,1,?)
        ON CONFLICT(key) DO UPDATE SET
          count = CASE WHEN ?2 - window_start > ?3 THEN 1 ELSE count + 1 END,
-         window_start = CASE WHEN ?2 - window_start > ?3 THEN ?2 ELSE window_start END`
+         window_start = CASE WHEN ?2 - window_start > ?3 THEN ?2 ELSE window_start END
+       RETURNING count`
     )
     .bind(key, now, windowMs)
-    .run();
+    .first();
+  return row.count;
 }
 
 async function createSession(env, request, userId, now) {
@@ -138,12 +134,12 @@ export async function signup(env, request, now) {
   if (password.length > 100) throw new HttpError(400, "Password is too long (100 max).");
 
   const ipKey = `signup:${clientIp(request)}`;
-  if (await rateExceeded(env.DB, ipKey, 10, 3600000, now))
-    throw new HttpError(429, "Too many new accounts from your camp. Try again later.");
-
   const lower = username.toLowerCase();
   const taken = await env.DB.prepare("SELECT 1 AS x FROM users WHERE username_lower=?").bind(lower).first();
   if (taken) throw new HttpError(409, "That name's already taken. Pick another, partner.");
+
+  if ((await rateHit(env.DB, ipKey, 3600000, now)) > 10)
+    throw new HttpError(429, "Too many new accounts from your camp. Try again later.");
 
   const passHash = await hashPassword(password);
   let id;
@@ -158,7 +154,6 @@ export async function signup(env, request, now) {
     if (/UNIQUE/i.test(String(e.message))) throw new HttpError(409, "That name's already taken. Pick another, partner.");
     throw e;
   }
-  await rateHit(env.DB, ipKey, 3600000, now);
   const cookie = await createSession(env, request, id, now);
   const user = await env.DB.prepare("SELECT * FROM users WHERE id=?").bind(id).first();
   return json({ user: publicUser(user) }, 201, { "set-cookie": cookie });
@@ -173,7 +168,7 @@ export async function login(env, request, now) {
 
   const lower = username.toLowerCase();
   const key = `login:${clientIp(request)}:${lower}`;
-  if (await rateExceeded(env.DB, key, 8, 600000, now))
+  if ((await rateHit(env.DB, key, 600000, now)) > 8)
     throw new HttpError(429, "Too many wrong tries. Cool your spurs for a few minutes.");
 
   const user = await env.DB.prepare("SELECT * FROM users WHERE username_lower=?").bind(lower).first();
@@ -186,7 +181,6 @@ export async function login(env, request, now) {
     await verifyPassword(password, dummyHash);
   }
   if (!ok) {
-    await rateHit(env.DB, key, 600000, now);
     throw new HttpError(401, "Wrong name or password.");
   }
   await env.DB.prepare("DELETE FROM rate_limits WHERE key=?").bind(key).run();
