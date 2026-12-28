@@ -182,6 +182,7 @@ function updateBadge() {
 // ---------------- AUTH ----------------
 function renderAuth(mode = "login") {
   const signup = mode === "signup";
+  const TS_KEY = "0x4AAAAAAHFWX7-5qb9nXTXE"; // Cloudflare Turnstile site key (public). Empty = no human check.
   app.innerHTML = `
   <main class="center">
     <h1 class="title">DUSTY GULCH</h1>
@@ -199,6 +200,7 @@ function renderAuth(mode = "login") {
         <input type="password" id="p" maxlength="100" autocomplete="${signup ? "new-password" : "current-password"}" required>
       </label>
       ${signup ? `<label>CONFIRM PASSWORD<input type="password" id="p2" maxlength="100" autocomplete="new-password" required></label>` : ""}
+      ${signup ? '<div id="ts"></div>' : ""}
       <div class="error" id="err" role="alert"></div>
       <button class="btn gold block" type="submit" id="go">${signup ? "GET DEPUTIZED" : "RIDE IN"}</button>
       <p class="hint">${signup ? "3-16 letters, numbers or _ &middot; password 6+ characters. Every name is one of a kind, worldwide." : "New in town? Hit NEW OUTLAW to make an account."}</p>
@@ -219,7 +221,7 @@ function renderAuth(mode = "login") {
     btn.disabled = true;
     loader.show("Sending your telegram...");
     try {
-      const r = signup ? await api.signup(u, p) : await api.login(u, p);
+      const r = signup ? await api.signup(u, p, S.cf) : await api.login(u, p);
       S.user = r.user;
       startPolling();
       go("menu");
@@ -231,6 +233,16 @@ function renderAuth(mode = "login") {
     }
   };
   $("#u").focus();
+  if (signup && TS_KEY) {
+    const go2 = () => turnstile.render("#ts", { sitekey: TS_KEY, callback: (t) => (S.cf = t) });
+    if (window.turnstile) go2();
+    else {
+      const s = document.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      s.onload = go2;
+      document.head.appendChild(s);
+    }
+  }
 }
 
 // ---------------- MENU ----------------

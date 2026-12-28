@@ -126,9 +126,19 @@ function clientIp(request) {
   return request.headers.get("cf-connecting-ip") || "local";
 }
 
+// Turnstile human check. Off until the TURNSTILE_SECRET variable is set, so the site works without it.
+async function human(env, token, ip) {
+  if (!env.TURNSTILE_SECRET) return true;
+  try {
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: String(token || ""), remoteip: ip }), signal: AbortSignal.timeout(5000) });
+    return (await r.json()).success === true;
+  } catch { return false; }
+}
+
 export async function signup(env, request, now) {
   const body = await readJson(request);
   const username = validateUsername(body.username);
+  if (!(await human(env, body.cf, clientIp(request)))) throw new HttpError(400, "Please complete the human check.");
   const password = typeof body.password === "string" ? body.password : "";
   if (password.length < 6) throw new HttpError(400, "Password needs at least 6 characters.");
   if (password.length > 100) throw new HttpError(400, "Password is too long (100 max).");
